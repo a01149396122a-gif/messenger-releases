@@ -4,17 +4,30 @@ name: emulator-e2e
 on:
   workflow_dispatch:
     inputs:
-      tag:
-        description: 'release tag in this repo that holds the apk'
+      ref:
+        description: 'branch/sha in the private repo to build from'
         required: true
-        default: 'v0.3.126-emu'
+        default: 'integration/next'
 
 jobs:
   emu:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
+      # بنبني نسخة x86_64 هنا بنفسنا بدل ما ننزّل APK من الريل: الريل فيه
+      # APK لكل معمارية موبايل (arm)، ومحاكي الـCI x86_64 فمش هيسطّبها.
+      # النسخة دي للاختبار بس ومش بتتنشر.
       - uses: actions/checkout@v4
+        with:
+          repository: a01149396122a-gif/messenger
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.MESSENGER_REPO_TOKEN }}
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
 
       - name: Enable KVM
         run: |
@@ -23,11 +36,12 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm || echo "no kvm"
 
-      - name: Fetch APK
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Build x86_64 debug apk (للاختبار بس)
         run: |
-          gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p '*.apk' -O app.apk --clobber
+          set -euo pipefail
+          flutter pub get
+          flutter build apk --debug --target-platform android-x64
+          cp build/app/outputs/flutter-apk/app-debug.apk app.apk
           ls -l app.apk
           sha256sum app.apk
 
