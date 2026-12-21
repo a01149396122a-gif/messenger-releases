@@ -1,0 +1,69 @@
+name: emulator-push
+
+# إثبات الإشعار من الآخر: دخول بحساب، تصغير التطبيق، رسالة من حساب تاني،
+# وتسجيل شاشة بيوري الإشعار وهو نازل والدوس عليه وفتح المحادثة.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'release tag holding the apk'
+        required: true
+        default: 'v0.3.126-signed'
+      wait_issue:
+        description: 'issue number used as the go signal (comment SEND-<run_id>)'
+        required: true
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  emu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || echo "no kvm"
+
+      - name: Fetch APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p '*.apk' -O app.apk --clobber
+          ls -l app.apk
+          sha256sum app.apk
+
+      - name: Run on emulator
+        env:
+          GH_TOKEN: ${{ github.token }}
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          WAIT_ISSUE: ${{ inputs.wait_issue }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis_playstore
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash e2e-push.sh
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emu-push
+          path: |
+            *.png
+            *.mp4
+            *.txt
+            *.xml
+          if-no-files-found: warn
