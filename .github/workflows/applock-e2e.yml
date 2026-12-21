@@ -1,0 +1,148 @@
+name: applock-e2e
+
+# قفل التطبيق: بناء من المستودع الخاص + سيناريو على محاكي حقيقي.
+# ليه هنا؟ دقايق Actions على المستودع الخاص خلصت، والعام مجاني.
+on:
+  push:
+    branches:
+      - applock-ci
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: a01149396122a-gif/messenger
+          ref: feat/app-lock
+          token: ${{ secrets.MESSENGER_REPO_TOKEN }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - name: Patch ABI for emulator (CI only)
+        run: |
+          python3 - <<'PYEOF'
+          p = 'android/app/build.gradle.kts'
+          s = open(p).read()
+          s = s.replace('abiFilters += listOf("armeabi-v7a", "arm64-v8a")',
+                        'abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")')
+          s = s.replace('excludes += listOf("lib/x86/**", "lib/x86_64/**")',
+                        'excludes += listOf("lib/x86/**")')
+          open(p, 'w').write(s)
+          print('patched')
+          PYEOF
+
+      - run: flutter pub get
+
+      - name: Build x86_64 APK
+        run: |
+          flutter build apk --release --target-platform android-x64
+          ls -la build/app/outputs/flutter-apk/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
+
+  emu:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write secrets file
+        env:
+          SEC_E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+        run: |
+          python3 - <<'PYEOF'
+          import json, os
+          cfg = {}
+          v = os.environ.get("SEC_E2E_PASSWORD", "")
+          if v:
+              cfg["E2E_PASSWORD"] = v
+          with open("/tmp/e2e-secrets.json", "w") as f:
+              json.dump(cfg, f)
+          os.chmod("/tmp/e2e-secrets.json", 0o600)
+          print("secrets keys:", sorted(cfg))
+          PYEOF
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: build/apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 666 /dev/kvm || true
+
+      - name: Install emulator + system image
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64" >/dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd --force -n e2e -k "system-images;android-34;google_apis;x86_64" -d pixel_6
+
+      - name: Boot emulator
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
+          adb start-server
+          nohup "$SDK/emulator/emulator" -avd e2e -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -no-metrics -accel on -memory 1536 -camera-back none -camera-front none > /tmp/emulator.log 2>&1 &
+          timeout 240 adb wait-for-device || { echo NO_DEVICE; tail -40 /tmp/emulator.log; exit 1; }
+          for i in $(seq 1 150); do b=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); if [ "$b" = "1" ]; then echo "booted after $((i*5))s"; break; fi; sleep 5; done
+          adb devices
+
+      - name: Run app lock scenario
+        env:
+          E2E_SECRETS_FILE: /tmp/e2e-secrets.json
+        run: |
+          export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
+          adb install -r build/apk/app-release.apk
+          python3 tools/applock_e2e.py
+
+      - name: Publish evidence
+        if: always()
+        run: |
+          set -e
+          if [ ! -d e2e-artifacts ]; then echo "no artifacts"; exit 0; fi
+          rm -rf /tmp/ev && mkdir -p /tmp/ev/applock
+          cp -r e2e-artifacts/* /tmp/ev/applock/ || true
+          cd /tmp/ev
+          git init -q .
+          git config user.email "agent@instinct.local"
+          git config user.name "Instinct Agent"
+          git add -A
+          git commit -q -m "applock evidence $(date -u +%FT%TZ)" || true
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:evidence/applock
+          echo pushed
+
+      - name: Upload emulator log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-log
+          path: /tmp/emulator.log
+          retention-days: 7
+          if-no-files-found: ignore
