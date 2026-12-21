@@ -60,7 +60,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             set -x
-            bash e2e-push.sh
+            cd src
+            python3 tools/e2e/r8_push.py
 
       - name: Upload results
         if: always()
@@ -69,7 +70,5 @@ jobs:
           name: r8-push
           if-no-files-found: warn
           path: |
-            *.png
-            *.mp4
-            *.txt
-            *.xml
+            src/r8-push/*.png
+            src/r8-push/*.txt
