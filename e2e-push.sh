@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -x
 
+signal() {
+  gh api -X POST "repos/$REPO/git/refs" -f ref="refs/heads/$1" -f sha="$(git rev-parse HEAD)" >/dev/null 2>&1 || true
+}
+
 adb wait-for-device
 adb shell settings put global window_animation_scale 0 || true
 adb shell settings put global transition_animation_scale 0 || true
@@ -54,9 +58,10 @@ sleep 30
 adb shell dumpsys notification --noredact > notif-before.txt || true
 adb logcat -c || true
 echo "READY_BACKGROUNDED"
+signal "ready-$RUN_ID"
 
 GOT=0
-for i in $(seq 1 50); do
+for i in $(seq 1 30); do
   if gh api "repos/$REPO/git/ref/heads/go-$RUN_ID" >/dev/null 2>&1; then
     GOT=1; echo "GOT_SEND"; break
   fi
@@ -65,7 +70,7 @@ done
 echo "GOT=$GOT"
 
 FOUND=0
-for i in $(seq 1 30); do
+for i in $(seq 1 20); do
   adb shell dumpsys notification --noredact > notif-now.txt 2>/dev/null || true
   B=$(grep -c 'pkg=com.abdullah.messenger' notif-before.txt 2>/dev/null); B=${B:-0}
   N=$(grep -c 'pkg=com.abdullah.messenger' notif-now.txt 2>/dev/null); N=${N:-0}
@@ -74,6 +79,7 @@ for i in $(seq 1 30); do
   sleep 4
 done
 echo "FOUND=$FOUND"
+[ "$FOUND" = "1" ] && signal "notif-$RUN_ID"
 cp notif-now.txt notif-at-arrival.txt 2>/dev/null || true
 grep -A 14 'pkg=com.abdullah.messenger' notif-at-arrival.txt | head -80 || true
 adb exec-out screencap -p > p5-arrived.png || true
@@ -102,4 +108,5 @@ adb shell "kill -2 \$(pidof screenrecord)" || adb shell pkill -INT screenrecord 
 sleep 6
 adb pull /sdcard/rec3.mp4 rec3.mp4 || true
 python3 check_mp4.py rec1.mp4 rec2.mp4 rec3.mp4 || true
+signal "done-$RUN_ID"
 ls -l
