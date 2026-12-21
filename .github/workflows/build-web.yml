@@ -1,0 +1,56 @@
+name: build-web
+
+# بناء نسخة الويب من المستودع الخاص (الكود) على الريبو العام، لأن دقايق
+# Actions على الخاص خلصت. الناتج artifact، والنشر على gh-pages في ريبو
+# messenger-web بيتم بعد كده من الوكيل بنفس قواعد tool/deploy_web.sh:
+# canvaskit من gstatic، cache-bust برقم البناء، ورقم البناء جوه sw.js.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'branch/tag in the private repo'
+        required: true
+        default: 'integration/next'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: a01149396122a-gif/messenger
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.MESSENGER_REPO_TOKEN }}
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Build web
+        run: flutter build web --release --base-href /messenger-web/
+
+      - name: Cache-bust by build number
+        run: |
+          set -euo pipefail
+          BUILD_NUMBER="$(sed -n 's/^version: .*+\([0-9]*\)$/\1/p' pubspec.yaml)"
+          echo "build=${BUILD_NUMBER}"
+          sed -i "s#main\.dart\.js#main.dart.js?v=${BUILD_NUMBER}#g; s#flutter_bootstrap\.js#flutter_bootstrap.js?v=${BUILD_NUMBER}#g" build/web/index.html
+          sed -i "s#__SW_BUILD__#${BUILD_NUMBER}#g" build/web/sw.js
+          grep -q "const STAMPED_BUILD = '${BUILD_NUMBER}'" build/web/sw.js
+          grep -q "main.dart.js?v=${BUILD_NUMBER}" build/web/index.html
+          sha256sum build/web/main.dart.js
+
+      - name: Upload web artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: messenger-web-build
+          path: build/web
+          retention-days: 7
