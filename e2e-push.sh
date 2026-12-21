@@ -42,42 +42,48 @@ sleep 6
 adb pull /sdcard/rec1.mp4 rec1.mp4 || true
 ls -l rec1.mp4 || true
 
-# ===== تسجيل ٢: تصغير التطبيق، الإشعار، الدوس عليه =====
-adb shell screenrecord --time-limit 175 /sdcard/rec2.mp4 &
+# ===== تسجيل ٢: تصغير التطبيق، الإشعار =====
+adb shell screenrecord --time-limit 180 /sdcard/rec2.mp4 &
 sleep 3
 adb shell input keyevent 3
-sleep 8
+sleep 6
 adb exec-out screencap -p > p4-home.png || true
 adb shell dumpsys activity activities | grep -i mResumedActivity || true
 # دالة push بتسيب أي مستخدم آخر ظهوره أقل من ٣٠ ثانية — نستنى النبضة تهدى
-sleep 40
+sleep 30
 adb shell dumpsys notification --noredact > notif-before.txt || true
 adb logcat -c || true
 echo "READY_BACKGROUNDED"
 
 GOT=0
-for i in $(seq 1 60); do
-  if gh api "repos/$REPO/issues/$WAIT_ISSUE/comments" --jq '.[].body' 2>/dev/null | grep -q "SEND-$RUN_ID"; then
+for i in $(seq 1 50); do
+  if gh api "repos/$REPO/git/ref/heads/go-$RUN_ID" >/dev/null 2>&1; then
     GOT=1; echo "GOT_SEND"; break
   fi
-  sleep 5
+  sleep 2
 done
 echo "GOT=$GOT"
 
 FOUND=0
-for i in $(seq 1 40); do
+for i in $(seq 1 30); do
   adb shell dumpsys notification --noredact > notif-now.txt 2>/dev/null || true
-  B=$(grep -c 'pkg=com.abdullah.messenger' notif-before.txt 2>/dev/null || echo 0)
-  N=$(grep -c 'pkg=com.abdullah.messenger' notif-now.txt 2>/dev/null || echo 0)
+  B=$(grep -c 'pkg=com.abdullah.messenger' notif-before.txt 2>/dev/null); B=${B:-0}
+  N=$(grep -c 'pkg=com.abdullah.messenger' notif-now.txt 2>/dev/null); N=${N:-0}
   echo "poll $i before=$B now=$N"
   if [ "$N" -gt "$B" ]; then FOUND=1; echo "NOTIF_FOUND"; break; fi
-  sleep 5
+  sleep 4
 done
 echo "FOUND=$FOUND"
 cp notif-now.txt notif-at-arrival.txt 2>/dev/null || true
 grep -A 14 'pkg=com.abdullah.messenger' notif-at-arrival.txt | head -80 || true
 adb exec-out screencap -p > p5-arrived.png || true
-sleep 2
+adb shell "kill -2 \$(pidof screenrecord)" || adb shell pkill -INT screenrecord || true
+sleep 6
+adb pull /sdcard/rec2.mp4 rec2.mp4 || true
+
+# ===== تسجيل ٣: فتح لوحة الإشعارات، الدوس عليه، المحادثة =====
+adb shell screenrecord --time-limit 60 /sdcard/rec3.mp4 &
+sleep 3
 adb shell cmd statusbar expand-notifications || true
 sleep 4
 adb exec-out screencap -p > p6-shade.png || true
@@ -89,10 +95,11 @@ adb shell input tap $TAP || true
 sleep 8
 adb exec-out screencap -p > p7-opened.png || true
 adb shell dumpsys activity activities | grep -i mResumedActivity || true
+sleep 3
 adb logcat -d > logcat.txt || true
 grep -iE 'firebase|fcm|messaging' logcat.txt | tail -80 || true
 adb shell "kill -2 \$(pidof screenrecord)" || adb shell pkill -INT screenrecord || true
 sleep 6
-adb pull /sdcard/rec2.mp4 rec2.mp4 || true
-python3 check_mp4.py rec1.mp4 rec2.mp4 || true
+adb pull /sdcard/rec3.mp4 rec3.mp4 || true
+python3 check_mp4.py rec1.mp4 rec2.mp4 rec3.mp4 || true
 ls -l
