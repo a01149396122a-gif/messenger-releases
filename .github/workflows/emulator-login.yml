@@ -1,0 +1,90 @@
+name: emulator-login
+
+# دخول حقيقي + رسالة على محاكي أندرويد، مع تسجيل الفيديو كله.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'release tag holding the apk'
+        required: true
+        default: 'v0.3.126-signed'
+
+jobs:
+  emu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Fetch APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p '*.apk' -O app.apk --clobber
+          ls -l app.apk
+
+      - name: Run on emulator
+        env:
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            adb wait-for-device
+            adb install -r app.apk || adb install app.apk || true
+            adb shell screenrecord --time-limit 180 /sdcard/vid.mp4 &
+            sleep 2
+            adb shell monkey -p com.abdullah.messenger -c android.intent.category.LAUNCHER 1 || true
+            sleep 14
+            adb exec-out screencap -p > s1-login.png || true
+            adb shell input tap 160 353
+            sleep 3
+            adb shell "input text '$E2E_EMAIL'"
+            sleep 2
+            adb shell input keyevent 111
+            sleep 2
+            adb shell input tap 160 414
+            sleep 3
+            adb shell "input text '$E2E_PASSWORD'"
+            sleep 2
+            adb shell input keyevent 111
+            sleep 2
+            adb exec-out screencap -p > s2-filled.png || true
+            adb shell input tap 160 484
+            sleep 18
+            adb exec-out screencap -p > s3-after-login.png || true
+            adb shell input tap 160 200
+            sleep 8
+            adb exec-out screencap -p > s4-open-chat.png || true
+            adb shell input tap 150 580
+            sleep 3
+            adb shell "input text 'رسالة من المحاكي'"
+            sleep 3
+            adb exec-out screencap -p > s5-typed.png || true
+            adb shell input tap 300 580
+            sleep 8
+            adb exec-out screencap -p > s6-sent.png || true
+            sleep 5
+            adb pull /sdcard/vid.mp4 vid.mp4 || true
+            ls -l *.png vid.mp4 || true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emu-login
+          path: |
+            *.png
+            *.mp4
+          if-no-files-found: warn
