@@ -50,6 +50,8 @@ async function oneRun(browser, cold) {
       load: Math.round(n.loadEventEnd || 0),
       fcp: paints['first-contentful-paint'] || null,
       totalKB: Math.round(res.reduce((s, r) => s + r.b, 0) / 1024),
+      canvaskit: res.filter((r) => /canvaskit/.test(r.u)).length,
+      gstatic: res.filter((r) => r.u.includes('gstatic')).length,
       top: res.sort((a, b) => b.b - a.b).slice(0, 8),
       memMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null,
     };

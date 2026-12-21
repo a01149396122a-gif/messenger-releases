@@ -267,7 +267,8 @@ jobs:
         run: |
           cd src
           flutter pub get
-          flutter build web --release --dart-define=PERF_TRACE=true
+          flutter build web --release --no-web-resources-cdn --dart-define=PERF_TRACE=true
+          ls -la build/web/canvaskit/ | head -5
           du -sh build/web
           ls -l build/web/main.dart.js
 
