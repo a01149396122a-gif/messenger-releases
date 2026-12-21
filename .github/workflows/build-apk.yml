@@ -1,0 +1,52 @@
+name: build-apk
+
+# بناء APK من المستودع الخاص (الكود) على ريبو عام، لأن دقايق Actions
+# على المستودع الخاص خلصت. الـtoken جاي من secret مش مكتوب هنا.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'branch/tag in the private repo'
+        required: true
+        default: 'main'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: a01149396122a-gif/messenger
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.MESSENGER_REPO_TOKEN }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - name: Version
+        id: v
+        run: echo "version=$(sed -n 's/^version: //p' pubspec.yaml)" >> "$GITHUB_OUTPUT"
+
+      - run: flutter pub get
+
+      - name: Build release APK (arm64, push diagnostics on)
+        run: flutter build apk --release --target-platform android-arm64 --dart-define=PUSH_DIAGNOSTICS=true
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: messenger-apk-${{ steps.v.outputs.version }}
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
