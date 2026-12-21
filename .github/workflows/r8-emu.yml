@@ -1,43 +1,46 @@
 name: r8-emu
 
-# يشغّل نسخة R8 على محاكي حقيقي عبر android-emulator-runner (مسار مستقر)،
-# والـAPK بيتجاب من artifact تشغيلة سابقة — مفيش نشر ولا release.
+# يشغّل نسخة R8 على محاكي حقيقي عبر android-emulator-runner (مسار مستقر).
+# الـAPK بيتجاب من artifact تشغيلة سابقة — مفيش نشر ولا release.
+# الإعدادات بتتقرأ من ملفات على الفرع: r8/ref.txt و r8/artifact.txt
 on:
   workflow_dispatch:
-    inputs:
-      artifact_id:
-        description: artifact id فيه app-release.apk (x86_64)
-        required: true
-      ref:
-        description: ref في المستودع الخاص فيه tools/e2e/r8_smoke.py
-        required: true
+  push:
+    paths:
+      - r8/emu-trigger.txt
 
 jobs:
   emu:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout trigger
+        uses: actions/checkout@v4
+        with:
+          path: meta
+
+      - name: Resolve config
+        id: cfg
+        run: |
+          REF="$(head -1 meta/r8/ref.txt | tr -d '[:space:]')"
+          ART="$(head -1 meta/r8/artifact.txt | tr -d '[:space:]')"
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "artifact=\" >> "$GITHUB_OUTPUT"
+          echo "building  from artifact \"
 
       - name: Checkout private repo (smoke script)
         uses: actions/checkout@v4
         with:
           repository: a01149396122a-gif/messenger
-          ref: ${{ inputs.ref }}
+          ref: ${{ steps.cfg.outputs.ref }}
           token: ${{ secrets.MESSENGER_REPO_TOKEN }}
           path: src
-
-      - name: Enable KVM
-        run: |
-          echo KERNEL=="kvm", GROUP=="kvm", MODE=="0666", OPTIONS+="static_node=kvm" | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
 
       - name: Fetch APK from artifact
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "/repos/${{ github.repository }}/actions/artifacts/${{ inputs.artifact_id }}/zip" > apk.zip
+          gh api "/repos/${{ github.repository }}/actions/artifacts/${{ steps.cfg.outputs.artifact }}/zip" > apk.zip
           unzip -o -q apk.zip
           find . -name app-release.apk -exec cp {} app.apk \;
           ls -l app.apk
