@@ -1,0 +1,75 @@
+name: r8-push
+
+# اختبار إشعار حقيقي على نسخة R8: التطبيق في المحاكي بيتصغّر، والسكربت
+# بيسجّل ready-<run_id> ويستنى go-<run_id> من الطرف التاني اللي بيبعت الرسالة.
+# الـAPK من artifact تشغيلة سابقة، مفيش نشر.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - r8/push-trigger.txt
+
+jobs:
+  emu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout trigger
+        uses: actions/checkout@v4
+        with:
+          path: meta
+
+      - name: Resolve config
+        id: cfg
+        run: |
+          REF=$(head -1 meta/r8/ref.txt | tr -d '[:space:]')
+          ART=$(head -1 meta/r8/artifact.txt | tr -d '[:space:]')
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "artifact=$ART" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout private repo
+        uses: actions/checkout@v4
+        with:
+          repository: a01149396122a-gif/messenger
+          ref: ${{ steps.cfg.outputs.ref }}
+          token: ${{ secrets.MESSENGER_REPO_TOKEN }}
+          path: src
+
+      - name: Fetch APK from artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "/repos/${{ github.repository }}/actions/artifacts/${{ steps.cfg.outputs.artifact }}/zip" > apk.zip
+          unzip -o -q apk.zip
+          find . -name app-release.apk -exec cp {} app.apk \;
+          ls -l app.apk
+
+      - name: Run push test on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -x
+            bash e2e-push.sh
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r8-push
+          if-no-files-found: warn
+          path: |
+            *.png
+            *.mp4
+            *.txt
+            *.xml
