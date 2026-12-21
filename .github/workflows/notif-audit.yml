@@ -80,6 +80,7 @@ jobs:
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
+          AUDIT_SCRIPT: ${{ vars.AUDIT_SCRIPT || 'e2e-notif-audit.sh' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -87,7 +88,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash ci/e2e-notif-audit.sh
+          script: bash ci/${AUDIT_SCRIPT:-e2e-notif-audit.sh}
 
       - name: Upload results
         if: always()
@@ -96,4 +97,5 @@ jobs:
           name: notif-audit
           path: |
             audit-out/**
+            audit-out2/**
           if-no-files-found: warn
