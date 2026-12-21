@@ -13,6 +13,10 @@ on:
         description: 'مسارات تست مفصولة بمسافة (فاضي = كل التستات)'
         required: false
         default: ''
+      name:
+        description: 'اسم تست واحد بـ--plain-name (اختياري)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -46,7 +50,10 @@ jobs:
         run: |
           set -euo pipefail
           FILES="${{ inputs.files }}"
-          if [ -z "$FILES" ]; then
+          NAME="${{ inputs.name }}"
+          if [ -n "$NAME" ]; then
+            flutter test --reporter expanded --plain-name "$NAME" $FILES
+          elif [ -z "$FILES" ]; then
             flutter test --reporter compact
           else
             # تشغيل ملفات بعينها بتقرير مفصّل: بيطبع نص الفشل الحرفي
