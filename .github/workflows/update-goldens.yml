@@ -1,0 +1,61 @@
+name: update-goldens
+
+# إعادة توليد لقطات الشاشة (goldens) على نفس بيئة الـCI اللي البوابة بتجري
+# فيها: خط عربي حقيقي موجود، فمفيش skip بيحصل. الناتج artifact بيتنزّل
+# ويتعمله commit في المستودع الخاص — الـworkflow مش بيدفع بنفسه.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'branch/tag in the private repo'
+        required: true
+        default: 'integration/next'
+
+permissions:
+  contents: read
+
+jobs:
+  goldens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: a01149396122a-gif/messenger
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.MESSENGER_REPO_TOKEN }}
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Fonts
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/fonts
+          curl -fsSL -o /tmp/fonts/NotoSansArabic.ttf \
+            "https://github.com/google/fonts/raw/main/ofl/notosansarabic/NotoSansArabic%5Bwdth%2Cwght%5D.ttf"
+          ls -l /tmp/fonts
+
+      - name: Update goldens
+        run: |
+          set -euo pipefail
+          flutter test --update-goldens \
+            test/audit_shots_test.dart \
+            test/settings_shots_test.dart \
+            test/design_pass_shots_test.dart \
+            test/motion_real_shots_test.dart \
+            test/status_viewer_shots_test.dart \
+            test/media_send_shots_test.dart \
+            test/call_diagnostics_shot_test.dart
+
+      - name: Upload goldens
+        uses: actions/upload-artifact@v4
+        with:
+          name: goldens
+          path: test/goldens
+          retention-days: 7
