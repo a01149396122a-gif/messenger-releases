@@ -9,9 +9,10 @@ on:
         description: 'release tag holding the apk'
         required: true
         default: 'v0.3.126-signed'
-      wait_issue:
-        description: 'issue number used as the go signal (comment SEND-<run_id>)'
+      mode:
+        description: 'normal | doze'
         required: true
+        default: 'normal'
 
 permissions:
   contents: write
@@ -44,7 +45,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
-          WAIT_ISSUE: ${{ inputs.wait_issue }}
+          MODE: ${{ inputs.mode }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
         uses: reactivecircus/android-emulator-runner@v2
