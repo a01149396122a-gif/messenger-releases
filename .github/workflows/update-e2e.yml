@@ -164,56 +164,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            set -x
-            adb wait-for-device
-            adb shell settings put global verifier_verify_adb_installs 0 || true
-
-            echo "== baseline install (the app that is already on the phone)"
-            adb install -r app-old.apk
-            adb shell dumpsys package com.abdullah.messenger | grep -E 'versionName|versionCode' | head -3 | tee before.txt
-            adb logcat -c
-
-            echo "== launch: the feed says build 150, so the app shows the forced update screen"
-            adb shell monkey -p com.abdullah.messenger -c android.intent.category.LAUNCHER 1
-            sleep 12
-            adb exec-out screencap -p > 01-blocking.png
-
-            echo "== start the in-app download (user action, not background)"
-            python3 tool/e2e_tap.py "نزّل التحديث" --fallback 70,600
-            sleep 6
-            adb exec-out screencap -p > 02-downloading.png
-
-            echo "== wait until the file is downloaded and verified"
-            for i in $(seq 1 150); do
-              adb logcat -d | grep -q 'UPDATE_BLOCKED_INSTALL' && break
-              sleep 2
-            done
-            adb logcat -d | grep 'UPDATE_' | tail -5
-            adb exec-out screencap -p > 03-verified-blocked.png
-
-            echo "== android blocked the install; the app tells the user what to do"
-            echo "== (the user allows installs from this app in settings)"
-            adb shell appops set com.abdullah.messenger REQUEST_INSTALL_PACKAGES allow
-            python3 tool/e2e_tap.py "سمحت؟ كمّل التثبيت" --fallback 250,560
-            for i in $(seq 1 30); do
-              adb logcat -d | grep -q 'UPDATE_INSTALL_STARTED' && break
-              sleep 2
-            done
-            sleep 5
-            adb exec-out screencap -p > 04-installer.png
-
-            echo "== confirm in the system installer"
-            python3 tool/e2e_tap.py "Update" "تحديث" "تثبيت" --wait 40 || adb shell input keyevent 66
-            sleep 30
-            adb exec-out screencap -p > 05-after.png
-
-            echo "== installed version after the update"
-            adb shell dumpsys package com.abdullah.messenger | grep -E 'versionName|versionCode' | head -3 | tee after.txt
-            adb shell monkey -p com.abdullah.messenger -c android.intent.category.LAUNCHER 1 || true
-            sleep 10
-            adb exec-out screencap -p > 06-relaunch.png
-            adb logcat -d > logcat.txt || true
+          script: bash tool/update_e2e.sh
 
       - name: Upload proof
         if: always()
