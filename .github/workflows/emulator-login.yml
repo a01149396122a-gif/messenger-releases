@@ -58,8 +58,8 @@ jobs:
             sleep 3
             adb shell "input text '$E2E_PASSWORD'"
             sleep 2
-            adb shell input keyevent 111
-            sleep 2
+            adb shell input keyevent 4
+            sleep 3
             adb exec-out screencap -p > s2-filled.png || true
             adb shell input tap 160 484
             sleep 18
@@ -67,12 +67,12 @@ jobs:
             adb shell input tap 160 200
             sleep 8
             adb exec-out screencap -p > s4-open-chat.png || true
-            adb shell input tap 150 580
+            adb shell input tap 150 600
             sleep 3
-            adb shell "input text 'رسالة من المحاكي'"
+            adb shell input text 'hello-from-emulator'
             sleep 3
             adb exec-out screencap -p > s5-typed.png || true
-            adb shell input tap 300 580
+            adb shell input tap 300 600
             sleep 8
             adb exec-out screencap -p > s6-sent.png || true
             sleep 5
