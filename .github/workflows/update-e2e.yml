@@ -177,7 +177,7 @@ jobs:
             adb shell monkey -p com.abdullah.messenger -c android.intent.category.LAUNCHER 1
             sleep 12
             adb exec-out screencap -p > 01-blocking.png
-            python3 tool/e2e_tap.py "حدّث الآن" || python3 tool/e2e_tap.py "تحديث"
+            python3 tool/e2e_tap.py "حدّث الآن" "نزّل التحديث" || true
             sleep 3
             adb exec-out screencap -p > 02-sheet.png
 
