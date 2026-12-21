@@ -173,6 +173,7 @@ jobs:
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
         working-directory: src
         run: |
+          export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
           python3 tools/e2e/r8_smoke.py
       - name: Crash check
         if: always()
