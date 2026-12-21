@@ -43,26 +43,19 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Restore upload keystore from private repo history
-        env:
-          GH_TOKEN: ${{ github.token }}
-          KEYSTORE_REF: ${{ inputs.keystore_ref || '9fe4cf2' }}
+      - name: Make a throwaway signing key (emulator only)
         run: |
           set -euo pipefail
-          umask 077
-          mkdir -p "$RUNNER_TEMP/keys"
-          for f in android/app/upload-keystore.jks android/key.properties; do
-            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/vnd.github.raw" \
-              "https://api.github.com/repos/a01149396122a-gif/messenger/contents/$f?ref=$KEYSTORE_REF" \
-              -o "$RUNNER_TEMP/keys/$(basename "$f")"
-          done
-          test -s "$RUNNER_TEMP/keys/upload-keystore.jks"
-          test -s "$RUNNER_TEMP/keys/key.properties"
-          cp "$RUNNER_TEMP/keys/upload-keystore.jks" android/app/upload-keystore.jks
-          cp "$RUNNER_TEMP/keys/key.properties" android/key.properties
-          chmod 600 android/key.properties android/app/upload-keystore.jks
-          echo "keystore restored (contents not printed)"
+          keytool -genkeypair -v -keystore "$RUNNER_TEMP/audit.jks" -storepass audit12345 \
+            -alias audit -keyalg RSA -keysize 2048 -validity 1000 \
+            -dname "CN=notif-audit, OU=ci, O=ci, L=Cairo, C=EG" >/dev/null
+          cat > android/key.properties <<EOF
+          storeFile=$RUNNER_TEMP/audit.jks
+          storePassword=audit12345
+          keyAlias=audit
+          keyPassword=audit12345
+          EOF
+          echo "throwaway key ready"
 
       - run: flutter pub get
 
@@ -72,12 +65,6 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk app.apk
           ls -l app.apk
           sha256sum app.apk
-
-      - name: Remove keystore
-        if: always()
-        run: |
-          rm -f android/app/upload-keystore.jks android/key.properties
-          rm -rf "$RUNNER_TEMP/keys"
 
       - name: Enable KVM
         run: |
