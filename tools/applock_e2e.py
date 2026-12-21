@@ -144,7 +144,9 @@ def tap_exact(needle, timeout=15, label=""):
     while time.time() - t0 < timeout:
         ns = nodes(ui("tapx"))
         for n in ns:
-            if n["t"] == needle or n["d"] == needle:
+            t = (n["t"] or "").split("\n")[0].strip()
+            d = (n["d"] or "").split("\n")[0].strip()
+            if t == needle or d == needle:
                 shell(f"input tap {n['x']} {n['y']}")
                 log(f'TAPX "{needle}" @ {n["x"]},{n["y"]}')
                 time.sleep(1.0)
@@ -459,7 +461,7 @@ def main():
     if tap("نسيت الرقم السري؟", timeout=10, label="recovery"):
         time.sleep(1.5)
         screencap("recovery")
-        if wait_for("كلمة سر الحساب", timeout=10, tag="recovery-form"):
+        if wait_for("استرجاع القفل", timeout=10, tag="recovery-form"):
             ok("S7-recovery-path")
         else:
             fail("S7-recovery-path", "شاشة الاسترجاع مش ظاهرة")
