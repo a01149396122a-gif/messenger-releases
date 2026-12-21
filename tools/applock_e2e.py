@@ -292,8 +292,8 @@ def open_lock_settings():
 def enable_lock():
     if not open_lock_settings():
         return False
-    # مفتاح «قفل التطبيق» في أول كارت
-    if not tap("قفل التطبيق", timeout=10, label="lock-switch"):
+    # المفتاح نفسه: بنلمس العنوان الفرعي لأن عنوان الشاشة نفس الاسم
+    if not tap("اتقفل برقم سري", timeout=10, label="lock-switch"):
         fail("enable", "مفتاح القفل مش موجود")
         return False
     time.sleep(2)
@@ -438,7 +438,9 @@ def main():
         fail("S7-recovery-path", "زرار «نسيت الرقم السري؟» مش موجود")
 
     # ===== ٨) لقطة «التطبيقات الحديثة» =====
-    # نفتح التطبيق ونقفل، وبعدين نشوف كارت التطبيق في «الحديثة».
+    # نرجع من شاشة الاسترجاع لشاشة الرقم، نفتح، وبعدين نشوف كارت التطبيق.
+    tap("رجوع", timeout=8, label="back-to-pin")
+    time.sleep(1)
     type_pin([PIN[0], PIN[1], PIN[2], PIN[3]])
     tap("دخول", timeout=8, label="unlock-for-recents")
     time.sleep(4)
