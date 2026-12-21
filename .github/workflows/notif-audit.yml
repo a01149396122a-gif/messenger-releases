@@ -1,0 +1,109 @@
+name: notif-audit
+
+# تدقيق مسار الإشعارات كله على نظام أندرويد حقيقي: توكنات، مقفول، Doze،
+# شكل الإشعار، كتم، تكرار، ووقت الوصول في كل حالة.
+# الكود بيتسحب من الريبو الخاص بالتوكن، والبناء هنا لأن دقايق الخاص خلصت.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'branch in the private repo (carries ci/e2e-notif-audit.sh)'
+        required: true
+        default: 'feat/notif-audit'
+      keystore_ref:
+        description: 'ref in the private repo that still has the upload keystore'
+        required: true
+        default: '9fe4cf2'
+
+permissions:
+  contents: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: a01149396122a-gif/messenger
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.MESSENGER_REPO_TOKEN }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - name: Restore upload keystore from private repo history
+        env:
+          GH_TOKEN: ${{ secrets.MESSENGER_REPO_TOKEN }}
+          KEYSTORE_REF: ${{ inputs.keystore_ref }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/keys"
+          for f in android/app/upload-keystore.jks android/key.properties; do
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github.raw" \
+              "https://api.github.com/repos/a01149396122a-gif/messenger/contents/$f?ref=$KEYSTORE_REF" \
+              -o "$RUNNER_TEMP/keys/$(basename "$f")"
+          done
+          test -s "$RUNNER_TEMP/keys/upload-keystore.jks"
+          test -s "$RUNNER_TEMP/keys/key.properties"
+          cp "$RUNNER_TEMP/keys/upload-keystore.jks" android/app/upload-keystore.jks
+          cp "$RUNNER_TEMP/keys/key.properties" android/key.properties
+          chmod 600 android/key.properties android/app/upload-keystore.jks
+          echo "keystore restored (contents not printed)"
+
+      - run: flutter pub get
+
+      - name: Build release APK (arm64)
+        run: |
+          flutter build apk --release --target-platform android-arm64
+          cp build/app/outputs/flutter-apk/app-release.apk app.apk
+          ls -l app.apk
+          sha256sum app.apk
+
+      - name: Remove keystore
+        if: always()
+        run: |
+          rm -f android/app/upload-keystore.jks android/key.properties
+          rm -rf "$RUNNER_TEMP/keys"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || echo "no kvm"
+
+      - name: Run the audit on the emulator
+        env:
+          GH_TOKEN: ${{ secrets.MESSENGER_REPO_TOKEN }}
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis_playstore
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash ci/e2e-notif-audit.sh
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notif-audit
+          path: |
+            audit-out/**
+          if-no-files-found: warn
