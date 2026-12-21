@@ -61,5 +61,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: goldens
-          path: test/goldens
+          path: test/**/*.png
           retention-days: 7
