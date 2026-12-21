@@ -4,6 +4,9 @@ name: notif-audit
 # شكل الإشعار، كتم، تكرار، ووقت الوصول في كل حالة.
 # الكود بيتسحب من الريبو الخاص بالتوكن، والبناء هنا لأن دقايق الخاص خلصت.
 on:
+  push:
+    paths:
+      - 'notif-trigger.txt'
   workflow_dispatch:
     inputs:
       ref:
@@ -26,7 +29,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: a01149396122a-gif/messenger
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.ref || 'feat/notif-audit' }}
           token: ${{ secrets.MESSENGER_REPO_TOKEN }}
 
       - uses: actions/setup-java@v4
@@ -43,7 +46,7 @@ jobs:
       - name: Restore upload keystore from private repo history
         env:
           GH_TOKEN: ${{ github.token }}
-          KEYSTORE_REF: ${{ inputs.keystore_ref }}
+          KEYSTORE_REF: ${{ inputs.keystore_ref || '9fe4cf2' }}
         run: |
           set -euo pipefail
           umask 077
