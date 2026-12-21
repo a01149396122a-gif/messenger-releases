@@ -17,6 +17,10 @@ adb shell pm list packages | grep -i abdullah || true
 # إذن الإشعارات من الأول عشان الحوار ما يقفش قدام التسجيل
 adb shell pm grant com.abdullah.messenger android.permission.POST_NOTIFICATIONS || true
 adb shell appops set com.abdullah.messenger POST_NOTIFICATION allow || true
+# المحاكي بيدخل Doze بسرعة وده بيأخر تسليم FCM دقيقة ونص
+adb shell dumpsys deviceidle disable || true
+adb shell cmd deviceidle whitelist +com.abdullah.messenger || true
+adb shell am set-standby-bucket com.abdullah.messenger active || true
 
 # ===== تسجيل ١: الفتح والدخول =====
 adb shell screenrecord --time-limit 120 /sdcard/rec1.mp4 &
@@ -40,10 +44,14 @@ adb exec-out screencap -p > p2-filled.png || true
 adb shell input tap 160 484
 sleep 20
 adb exec-out screencap -p > p3-loggedin.png || true
+adb logcat -d > logcat-boot.txt || true
 adb shell dumpsys activity activities | grep -i mResumedActivity || true
 adb shell "kill -2 \$(pidof screenrecord)" || adb shell pkill -INT screenrecord || true
 sleep 6
 adb pull /sdcard/rec1.mp4 rec1.mp4 || true
+# قفل حوار البطارية قبل التصغير
+adb shell input keyevent 4 || true
+sleep 2
 ls -l rec1.mp4 || true
 
 # ===== تسجيل ٢: تصغير التطبيق، الإشعار =====
@@ -70,13 +78,13 @@ done
 echo "GOT=$GOT"
 
 FOUND=0
-for i in $(seq 1 20); do
+for i in $(seq 1 36); do
   adb shell dumpsys notification --noredact > notif-now.txt 2>/dev/null || true
   B=$(grep -c 'pkg=com.abdullah.messenger' notif-before.txt 2>/dev/null); B=${B:-0}
   N=$(grep -c 'pkg=com.abdullah.messenger' notif-now.txt 2>/dev/null); N=${N:-0}
   echo "poll $i before=$B now=$N"
   if [ "$N" -gt "$B" ]; then FOUND=1; echo "NOTIF_FOUND"; break; fi
-  sleep 4
+  sleep 5
 done
 echo "FOUND=$FOUND"
 [ "$FOUND" = "1" ] && signal "notif-$RUN_ID"
