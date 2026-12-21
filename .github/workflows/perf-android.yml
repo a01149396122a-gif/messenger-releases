@@ -136,11 +136,18 @@ jobs:
           PYEOF
 
       - name: Read e2e config
+        env:
+          SEC_E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
         run: |
+          # الإيميل لازم يجي من نفس الـsecret اللي الباسورد جاي منه
+          # (emulator-login.yml بيعمل كده وبيشتغل) — إيميل run.json مع
+          # باسورد الـsecret = زوج مش متطابق والدخول بيفشل.
           python3 - <<'PYEOF' >> "$GITHUB_ENV"
-          import json
+          import json, os
           cfg = json.load(open('src/e2e/run.json'))
-          for k in ('email', 'peer_email', 'invite'):
+          email = os.environ.get("SEC_E2E_EMAIL") or cfg.get("email", "")
+          print("E2E_EMAIL=%s" % email)
+          for k in ('peer_email', 'invite'):
               print("E2E_%s=%s" % (k.upper(), str(cfg.get(k, ''))))
           PYEOF
 
