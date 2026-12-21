@@ -246,10 +246,10 @@ def login():
         tap("دخول", timeout=10, label="login")
         time.sleep(8)
         dismiss_system_dialogs()
-    if find(nodes(ui("cl")), "دوّر على محادثة"):
+    if at_chat_list():
         ok("login")
         return True
-    if wait_for("دوّر على محادثة", timeout=20, tag="cl"):
+    if wait_for("بروفايلك", timeout=25, tag="cl"):
         ok("login")
         return True
     fail("login", "مش وصلنا لقائمة المحادثات: " + summary(nodes(ui("stuck"))))
@@ -257,19 +257,25 @@ def login():
 
 
 def at_chat_list():
-    return find(nodes(ui("cl")), "دوّر على محادثة") is not None
+    ns = nodes(ui("cl"))
+    return find(ns, "بروفايلك") is not None or find(ns, "محادثة جديدة") is not None
 
 
 def open_settings():
+    # المسار الحقيقي في التطبيق: قائمة المحادثات → «بروفايلك» → أيقونة الإعدادات.
     if not at_chat_list():
         for _ in range(3):
             back()
             if at_chat_list():
                 break
-    w, _ = screen_size()
-    tap_xy(70, 100, "appbar-left")
+    if not at_chat_list():
+        return False
+    if not tap("بروفايلك", timeout=12, label="profile"):
+        screencap("profile-miss")
+        return False
     time.sleep(2)
-    if tap("الإعدادات", timeout=8):
+    if tap("الإعدادات", timeout=10, label="settings-icon"):
+        time.sleep(2)
         return True
     screencap("settings-miss")
     return False
@@ -397,7 +403,7 @@ def main():
     tap("دخول", timeout=8, label="submit-right")
     time.sleep(3)
     screencap("unlocked")
-    if wait_for("دوّر على محادثة", timeout=20, tag="unlocked-list"):
+    if wait_for("بروفايلك", timeout=25, tag="unlocked-list"):
         ok("S4-unlock-correct-pin")
     else:
         fail("S4-unlock-correct-pin", "الرقم الصح مفتحش التطبيق")
