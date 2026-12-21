@@ -15,10 +15,16 @@ wait_ref() { # wait_ref <name> <seconds>
 count_app_notifs() {
   adb shell dumpsys notification --noredact 2>/dev/null | grep -c 'pkg=com.abdullah.messenger'
 }
-tap_text() { # tap_text <xmlfile> <text...>
-  local xml=$1; shift
+dump_ui() { # dump_ui <xmlfile>
   adb shell uiautomator dump /sdcard/dump.xml >/dev/null 2>&1 || true
-  adb pull /sdcard/dump.xml "$xml" >/dev/null 2>&1 || true
+  adb pull /sdcard/dump.xml "$1" >/dev/null 2>&1 || true
+}
+tap_text_if() { # tap_text_if <xmlfile> <text...> — بيدوس بس لو النص موجود فعلًا
+  local xml=$1; shift
+  dump_ui "$xml"
+  local hit=0 w
+  for w in "$@"; do grep -q "$w" "$xml" 2>/dev/null && hit=1; done
+  if [ "$hit" != "1" ]; then echo "SKIP_TAP none of: $*"; return 0; fi
   local xy; xy=$(python3 parse_tap.py "$xml" "$@" || echo "160 150")
   echo "TAP $xy"
   adb shell input tap $xy || true
@@ -61,7 +67,7 @@ sleep 20
 adb exec-out screencap -p > p3-loggedin.png || true
 adb logcat -d > logcat-boot.txt || true
 # حوار إعفاء البطارية الجديد (أول فتح): «مش دلوقتي» عشان نكمّل
-tap_text ui-battery.xml "مش دلوقتي" "مش دالوقتي"
+tap_text_if ui-battery.xml "مش دلوقتي" "مش دالوقتي"
 sleep 2
 adb exec-out screencap -p > p3b-after-dialog.png || true
 adb shell "kill -2 \$(pidof screenrecord)" || adb shell pkill -INT screenrecord || true
@@ -120,7 +126,7 @@ sleep 3
 adb shell cmd statusbar expand-notifications || true
 sleep 3
 adb exec-out screencap -p > p6-shade.png || true
-tap_text ui-shade.xml "رسالة" "افتح التطبيق" "جديدة"
+tap_text_if ui-shade.xml "calltest2" "رسالة" "جديدة"
 sleep 8
 adb exec-out screencap -p > p7-opened.png || true
 adb shell dumpsys activity activities | grep -i mResumedActivity || true
