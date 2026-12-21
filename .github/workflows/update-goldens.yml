@@ -54,7 +54,8 @@ jobs:
             test/motion_real_shots_test.dart \
             test/status_viewer_shots_test.dart \
             test/media_send_shots_test.dart \
-            test/call_diagnostics_shot_test.dart
+            test/call_diagnostics_shot_test.dart \
+            test/help_screen_test.dart
 
       - name: Upload goldens
         if: always()
