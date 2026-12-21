@@ -1,35 +1,36 @@
 name: inline-reply-e2e
 
 # إثبات الرد والكتم من الإشعار على محاكي أندرويد حقيقي.
-# محتاج سر SOURCE_TOKEN في الريبو ده (توكن قراءة على الريبو الخاص messenger).
+# الكود من المستودع الخاص بـ MESSENGER_REPO_TOKEN (نفس طريقة build-apk).
 on:
   workflow_dispatch:
   push:
     paths:
       - 'inline-reply-trigger.txt'
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - name: Clone private source
-        env:
-          SRC_TOKEN: ${{ secrets.SOURCE_TOKEN }}
-        run: |
-          if [ -z "$SRC_TOKEN" ]; then echo "missing SOURCE_TOKEN secret"; exit 1; fi
-          git clone --depth 1 --branch feat/notif-inline-reply \
-            "https://x-access-token:${SRC_TOKEN}@github.com/a01149396122a-gif/messenger.git" src
-          ls src | head
+      - uses: actions/checkout@v4
+        with:
+          repository: a01149396122a-gif/messenger
+          ref: feat/notif-inline-reply
+          token: ${{ secrets.MESSENGER_REPO_TOKEN }}
 
       - uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
 
       - uses: subosito/flutter-action@v2
         with:
-          channel: 'stable'
+          flutter-version: '3.50.3'
+          channel: stable
           cache: true
 
       - name: Ensure Android SDK 37
@@ -41,7 +42,6 @@ jobs:
           ls "$SDK/platforms" || true
 
       - name: Patch ABI for emulator (CI only)
-        working-directory: src
         run: |
           python3 - <<'PYEOF'
           p = 'android/app/build.gradle.kts'
@@ -54,15 +54,15 @@ jobs:
           print('patched abi for x86_64')
           PYEOF
 
-      - name: Dependencies and checks
-        working-directory: src
-        run: |
-          flutter pub get
-          flutter analyze --no-fatal-infos --no-fatal-warnings
-          flutter test test/notification_reply_test.dart test/notified_log_test.dart
+      - run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Unit tests
+        run: flutter test test/notification_reply_test.dart test/notified_log_test.dart
 
       - name: Build x86_64 APK
-        working-directory: src
         run: |
           flutter build apk --debug --target-platform android-x64
           ls -la build/app/outputs/flutter-apk/
@@ -71,7 +71,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: src/build/app/outputs/flutter-apk/app-debug.apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 7
 
   e2e:
@@ -79,12 +79,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Clone private source
-        env:
-          SRC_TOKEN: ${{ secrets.SOURCE_TOKEN }}
-        run: |
-          git clone --depth 1 --branch feat/notif-inline-reply \
-            "https://x-access-token:${SRC_TOKEN}@github.com/a01149396122a-gif/messenger.git" src
+      - uses: actions/checkout@v4
+        with:
+          repository: a01149396122a-gif/messenger
+          ref: feat/notif-inline-reply
+          token: ${{ secrets.MESSENGER_REPO_TOKEN }}
 
       - name: Free disk space
         run: |
@@ -96,7 +95,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: apk
-          path: src/build/app/outputs/flutter-apk/
+          path: build/app/outputs/flutter-apk/
 
       - name: Enable KVM
         run: |
@@ -128,10 +127,9 @@ jobs:
       - name: Install app
         run: |
           export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
-          adb install -r src/build/app/outputs/flutter-apk/app-debug.apk
+          adb install -r build/app/outputs/flutter-apk/app-debug.apk
 
       - name: Run inline reply scenario
-        working-directory: src
         env:
           E2E_INVITE: E2EANDROID
         run: |
@@ -143,7 +141,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: inline-reply-artifacts
-          path: src/e2e-artifacts/
+          path: e2e-artifacts/
           retention-days: 14
           if-no-files-found: warn
 
