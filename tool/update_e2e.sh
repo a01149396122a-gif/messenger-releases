@@ -43,8 +43,18 @@ adb exec-out screencap -p > 03-verified-blocked.png
 
 echo "== android blocked the install; the app shows the one clear instruction"
 echo "== (this is the user turning on installs from this app in settings)"
-adb shell appops set com.abdullah.messenger REQUEST_INSTALL_PACKAGES allow
-adb shell appops get com.abdullah.messenger REQUEST_INSTALL_PACKAGES
+adb shell appops set com.abdullah.messenger REQUEST_INSTALL_PACKAGES allow || true
+adb shell appops get com.abdullah.messenger REQUEST_INSTALL_PACKAGES || true
+echo "== and through the real settings screen the instruction points at"
+adb shell am start -a android.settings.MANAGE_UNKNOWN_APP_SOURCES -d package:com.abdullah.messenger || true
+sleep 5
+adb exec-out screencap -p > 03b-unknown-sources.png
+python3 tool/e2e_tap.py "Allow from this source" "السماح من هذا المصدر" --wait 10 --fallback 160,260 || true
+sleep 2
+adb exec-out screencap -p > 03c-after-toggle.png
+adb shell input keyevent 4
+sleep 3
+adb logcat -d | grep 'install permission' | tail -3
 python3 tool/e2e_tap.py "سمحت؟ كمّل التثبيت" --fallback 85,275 --wait 20
 wait_for_log UPDATE_INSTALL_STARTED 30 || true
 sleep 5
