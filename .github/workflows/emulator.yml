@@ -1,0 +1,70 @@
+name: emulator-e2e
+
+# يشغّل التطبيق على محاكي أندرويد حقيقي، يتفاعل معاه من غير لمس، ويسجّل فيديو.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'release tag in this repo that holds the apk'
+        required: true
+        default: 'v0.3.126-emu'
+
+jobs:
+  emu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || echo "no kvm"
+
+      - name: Fetch APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p '*.apk' -O app.apk --clobber
+          ls -l app.apk
+          sha256sum app.apk
+
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -x
+            adb wait-for-device
+            adb shell settings put global window_animation_scale 0 || true
+            adb install -r app.apk || adb install app.apk || true
+            adb shell pm list packages | grep -i abdullah || true
+            adb shell monkey -p com.abdullah.messenger -c android.intent.category.LAUNCHER 1 || true
+            sleep 15
+            adb exec-out screencap -p > shot-01-launch.png || true
+            adb shell uiautomator dump /sdcard/ui1.xml || true
+            adb pull /sdcard/ui1.xml ui1.xml || true
+            adb shell screenrecord --time-limit 110 /sdcard/vid.mp4 || true &
+            sleep 110
+            adb exec-out screencap -p > shot-02-end.png || true
+            adb shell uiautomator dump /sdcard/ui2.xml || true
+            adb pull /sdcard/ui2.xml ui2.xml || true
+            adb pull /sdcard/vid.mp4 vid.mp4 || true
+            ls -l vid.mp4 || true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emu-run
+          path: |
+            *.png
+            *.xml
+            *.mp4
+          if-no-files-found: warn
