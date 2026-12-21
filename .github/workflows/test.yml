@@ -35,15 +35,8 @@ jobs:
       - name: analyze
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
-      # استثناء معلَّم، مش تعطيل للبوابة: b2_upload_verify_test.dart محتاج
-      # credentials حقيقية للتخزين ومش بيشتغل في CI. الاسم مكتوب هنا كامل
-      # عشان يتنقل في وصف الـPR: test/b2_upload_verify_test.dart
-      # ملفات اللقطات (goldens) مش مستثناة — بتتعاد توليدها بـupdate-goldens.
+      # مفيش استثناءات: flutter_test_config.dart كان بيسجّل فلتر بيرجّع 400
+      # وهمي على أي HTTP، وده اللي كان بيسقّط b2 وupdate_downloader. اتشال
+      # في fix/update-download-permanent، فالبوابة بتشوف الحقيقة كلها.
       - name: test
-        run: |
-          set -euo pipefail
-          printf '%s\n' test/b2_upload_verify_test.dart > "$RUNNER_TEMP/skip.txt"
-          sed -i 's/^ *//' "$RUNNER_TEMP/skip.txt"
-          find test -name '*_test.dart' | sort | grep -v -x -F -f "$RUNNER_TEMP/skip.txt" > "$RUNNER_TEMP/files.txt"
-          echo "running $(wc -l < "$RUNNER_TEMP/files.txt") test files, skipping $(wc -l < "$RUNNER_TEMP/skip.txt")"
-          flutter test --reporter compact $(cat "$RUNNER_TEMP/files.txt")
+        run: flutter test --reporter compact
