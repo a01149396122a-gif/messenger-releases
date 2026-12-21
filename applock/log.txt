@@ -1,0 +1,66 @@
+=== start 2026-12-21 12:24:22
+screen size (1080, 2400)
+SEEN "الإيميل"
+SCREENSHOT e2e-artifacts/02-signin.png
+TAP_XY 540,1248 field0
+TAP_XY 540,1411 field1
+TAP "دخول" @ 540,1603
+DISMISS مش دلوقتي
+RESULT PASS [login]
+TAP "بروفايلك" @ 74,202
+TAP "الإعدادات" @ 63,202
+TAP "قفل التطبيق" @ 540,1044
+SEEN "فترة السماح"
+TAP "اتقفل برقم سري" @ 540,490
+TAP_XY 540,778 pin0
+TAP_XY 540,1261 pin1
+SCREENSHOT e2e-artifacts/25-pin-dialog-filled.png
+TAP "حفظ" @ 317,1453
+SCREENSHOT e2e-artifacts/27-lock-enabled.png
+RESULT PASS [enable]
+SEEN "رسايل مقفول"
+RESULT PASS [S2-lock-after-kill]
+SCREENSHOT e2e-artifacts/30-lock-after-kill.png
+TAPX "1" @ 858,1167
+TAPX "1" @ 858,1167
+TAPX "1" @ 858,1167
+TAPX "1" @ 858,1167
+TAPX "دخول" @ 222,1687
+SCREENSHOT e2e-artifacts/36-wrong-pin.png
+SEEN "الرقم غلط"
+RESULT PASS [S3-wrong-pin]
+RESULT PASS [S3-still-locked]
+TAPX "4" @ 858,1340
+TAPX "8" @ 540,1513
+TAPX "2" @ 540,1167
+TAPX "1" @ 858,1167
+TAPX "دخول" @ 222,1687
+SCREENSHOT e2e-artifacts/44-unlocked.png
+SEEN "بروفايلك"
+RESULT PASS [S4-unlock-correct-pin]
+SCREENSHOT e2e-artifacts/47-grace-fast.png
+RESULT PASS [S5-grace-fast-no-lock]
+TAP "بروفايلك" @ 74,202
+TAP "الإعدادات" @ 63,202
+TAP "قفل التطبيق" @ 540,1044
+SEEN "فترة السماح"
+TAP "فورًا" @ 540,1167
+SCREENSHOT e2e-artifacts/56-grace-immediate.png
+RESULT PASS [grace-immediate]
+SEEN "رسايل مقفول"
+RESULT PASS [S6-grace-zero-locks]
+SCREENSHOT e2e-artifacts/58-grace-zero-locked.png
+TAP "نسيت الرقم السري؟" @ 540,1899
+SCREENSHOT e2e-artifacts/60-recovery.png
+SEEN "استرجاع القفل"
+RESULT PASS [S7-recovery-path]
+TAP "رجوع" @ 540,1516
+TAPX "4" @ 858,1340
+TAPX "8" @ 540,1513
+TAPX "2" @ 540,1167
+TAPX "1" @ 858,1167
+TAPX "دخول" @ 222,1687
+SCREENSHOT e2e-artifacts/68-recents.png
+RESULT PASS [S8-recents-captured]
+=== RESULT PASS 0 fails
+=== end 2026-12-21 12:29:01
