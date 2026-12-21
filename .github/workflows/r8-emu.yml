@@ -66,8 +66,7 @@ jobs:
             set -x
             adb wait-for-device
             adb install -r app.apk
-            cd src
-            python3 tools/e2e/r8_smoke.py
+            (cd src && python3 tools/e2e/r8_smoke.py)
 
       - name: Upload results
         if: always()
