@@ -206,7 +206,7 @@ jobs:
         run: |
           export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
           export SUPABASE_URL="$(grep -o 'https://[a-z0-9]*\.supabase\.co' src/lib/supabase_config.dart | head -1)"
-          export SUPABASE_ANON="$(grep -o 'eyJ[A-Za-z0-9._-]*' src/lib/supabase_config.dart | head -1)"
+          export SUPABASE_ANON="$(grep -oE '(sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]+)' src/lib/supabase_config.dart | head -1)"
           cd src
           python3 tools/e2e/call_fallback_test.py || echo "call fallback test failed (see log)"
 
