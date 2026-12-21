@@ -1,4 +1,4 @@
-name: Perf (real emulator)
+name: Perf (emulator + web)
 
 # قياس سرعة التطبيق على محاكي أندرويد حقيقي: إقلاع بارد/دافئ، فتح محادثة،
 # إرسال، سكرول، وذاكرة.
@@ -209,3 +209,99 @@ jobs:
           path: /tmp/emulator.log
           retention-days: 7
           if-no-files-found: ignore
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout trigger (this repo)
+        uses: actions/checkout@v4
+        with:
+          path: meta
+
+      - name: Resolve source ref
+        id: ref
+        run: |
+          REF="${{ github.event.inputs.ref || '' }}"
+          if [ -z "$REF" ] && [ -f meta/perf/ref.txt ]; then
+            REF="$(head -1 meta/perf/ref.txt | tr -d '[:space:]')"
+          fi
+          if [ -z "$REF" ]; then REF=main; fi
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "measuring $REF"
+
+      - name: Checkout source (private repo)
+        uses: actions/checkout@v4
+        with:
+          repository: a01149396122a-gif/messenger
+          ref: ${{ steps.ref.outputs.ref }}
+          token: ${{ secrets.PERF_SRC_TOKEN }}
+          path: src
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Build web (release, perf trace on)
+        run: |
+          cd src
+          flutter pub get
+          flutter build web --release --dart-define=PERF_TRACE=true
+          du -sh build/web
+          ls -l build/web/main.dart.js
+
+      - name: Serve build
+        run: |
+          cd src/build/web
+          nohup python3 -m http.server 8080 --bind 127.0.0.1 > /tmp/serve.log 2>&1 &
+          sleep 2
+          curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/
+
+      - name: Install tooling
+        run: |
+          cd src
+          npm init -y >/dev/null 2>&1 || true
+          npm i puppeteer-core@23 --no-audit --no-fund >/dev/null
+          npm i -g lighthouse >/dev/null
+          google-chrome --version
+
+      - name: Measure with puppeteer
+        env:
+          PERF_URL: http://127.0.0.1:8080/
+          PERF_OUT: web-perf.json
+        run: |
+          cd src
+          cp "$GITHUB_WORKSPACE/meta/tools/web_perf.mjs" ./web_perf.mjs
+          node web_perf.mjs
+
+      - name: Lighthouse (mobile + desktop)
+        run: |
+          lighthouse http://127.0.0.1:8080/ --quiet --chrome-flags="--headless=new --no-sandbox" --output=json --output-path=src/lh-mobile.json --only-categories=performance || true
+          lighthouse http://127.0.0.1:8080/ --quiet --preset=desktop --chrome-flags="--headless=new --no-sandbox" --output=json --output-path=src/lh-desktop.json --only-categories=performance || true
+          python3 - <<'PYEOF'
+          import json
+          for name in ("lh-mobile", "lh-desktop"):
+              try:
+                  d = json.load(open("src/%s.json" % name))
+                  a = d.get("audits", {})
+                  print(name, {k: a.get(k, {}).get("numericValue") for k in
+                        ("first-contentful-paint", "largest-contentful-paint", "total-blocking-time",
+                         "speed-index", "interactive", "cumulative-layout-shift")})
+                  print(name, "score", d.get("categories", {}).get("performance", {}).get("score"))
+              except Exception as e:
+                  print(name, "FAILED", e)
+          PYEOF
+
+      - name: Upload web perf
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-perf-${{ github.run_id }}
+          path: |
+            src/web-perf.json
+            src/lh-mobile.json
+            src/lh-desktop.json
+          retention-days: 14
+          if-no-files-found: warn
