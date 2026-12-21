@@ -9,6 +9,10 @@ on:
         description: 'branch/tag in the private repo'
         required: true
         default: 'integration/next'
+      files:
+        description: 'مسارات تست مفصولة بمسافة (فاضي = كل التستات)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -39,4 +43,13 @@ jobs:
       # وهمي على أي HTTP، وده اللي كان بيسقّط b2 وupdate_downloader. اتشال
       # في fix/update-download-permanent، فالبوابة بتشوف الحقيقة كلها.
       - name: test
-        run: flutter test --reporter compact
+        run: |
+          set -euo pipefail
+          FILES="${{ inputs.files }}"
+          if [ -z "$FILES" ]; then
+            flutter test --reporter compact
+          else
+            # تشغيل ملفات بعينها بتقرير مفصّل: بيطبع نص الفشل الحرفي
+            # (Expected/Actual/reason) بدل ما يقول «See exception logs above».
+            flutter test --reporter expanded $FILES
+          fi
