@@ -82,9 +82,11 @@ jobs:
           set -euo pipefail
           VERSION="${{ steps.v.outputs.version }}"
           OUT=build/app/outputs/flutter-apk
-          flutter build apk --release --target-platform android-arm64
+          ORG_GRADLE_PROJECT_abiFilter=arm64-v8a \
+            flutter build apk --release --target-platform android-arm64
           cp "$OUT/app-release.apk" "$OUT/messenger-${VERSION}-arm64-v8a.apk"
-          flutter build apk --release --target-platform android-arm
+          ORG_GRADLE_PROJECT_abiFilter=armeabi-v7a \
+            flutter build apk --release --target-platform android-arm
           cp "$OUT/app-release.apk" "$OUT/messenger-${VERSION}-armeabi-v7a.apk"
           ls -l "$OUT"/*.apk
 
