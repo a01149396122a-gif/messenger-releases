@@ -41,7 +41,10 @@ jobs:
             "https://github.com/google/fonts/raw/main/ofl/notosansarabic/NotoSansArabic%5Bwdth%2Cwght%5D.ttf"
           ls -l /tmp/fonts
 
+      # التوليد مش بوابة: مهمته يطلّع اللقطات المحدّثة. لو تستين فشلوا
+      # (شغل تاني، مش لقطات) الملفات اللي عدّت بتتحدّث برضه وبتترفع.
       - name: Update goldens
+        continue-on-error: true
         run: |
           set -euo pipefail
           flutter test --update-goldens \
@@ -54,6 +57,7 @@ jobs:
             test/call_diagnostics_shot_test.dart
 
       - name: Upload goldens
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: goldens
