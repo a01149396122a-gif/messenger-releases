@@ -291,6 +291,8 @@ jobs:
         env:
           PERF_URL: http://127.0.0.1:8080/
           PERF_OUT: web-perf.json
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
         run: |
           cd src
           cp "$GITHUB_WORKSPACE/meta/tools/web_perf.mjs" ./web_perf.mjs

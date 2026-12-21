@@ -57,10 +57,71 @@ async function oneRun(browser, cold) {
     };
   });
   await sleep(1500);
+  let loggedIn = false;
+  if (process.env.E2E_EMAIL && process.env.E2E_PASSWORD) {
+    loggedIn = await login(page, process.env.E2E_EMAIL, process.env.E2E_PASSWORD);
+    await sleep(2500);
+  }
+  const apiCalls = await page.evaluate(() => {
+    const res = performance.getEntriesByType('resource').filter((r) => r.name.includes('supabase.co'));
+    const c = {};
+    for (const r of res) {
+      const path = r.name.split('/rest/v1/')[1] || r.name.split('supabase.co')[1] || r.name;
+      const key = path.split('?')[0].slice(0, 40);
+      c[key] = (c[key] || 0) + 1;
+    }
+    return { total: res.length, byEndpoint: c };
+  });
   const marks = {};
   for (const l of perfLines) marks[l.name] = l.ms;
   await page.close();
-  return { cold, loaded_ms: loaded, first_frame_ms: firstFrame, ...nav, marks };
+  return { cold, loaded_ms: loaded, first_frame_ms: firstFrame, logged_in: loggedIn, api: apiCalls, ...nav, marks };
+}
+
+
+// تسجيل دخول على نسخة الويب عشان القياس يبقى على جلسة حقيقية
+// (قبل الدخول التطبيق ما بيطلبش محادثات ولا مكالمات، فالأرقام تطلع ناقصة).
+async function login(page, email, password) {
+  const shot = async (tag) => {
+    try { await page.screenshot({ path: `/tmp/web-login-${tag}.png` }); } catch (_) {}
+  };
+  // تفعيل شجرة الـsemantics
+  await page.evaluate(() => {
+    const ph = document.querySelector('flt-semantics-placeholder');
+    if (ph) ph.click();
+  });
+  await sleep(1200);
+  const label = async () => page.evaluate(() => {
+    let s = document.body.textContent || '';
+    for (const e of document.querySelectorAll('[aria-label]')) s += ' ' + e.getAttribute('aria-label');
+    return s;
+  });
+  const findInputs = async () => page.evaluate(() => {
+    const out = [];
+    for (const e of document.querySelectorAll('input, textarea, flt-semantics[role=textbox]')) {
+      const r = e.getBoundingClientRect();
+      if (r.width > 10 && r.height > 10) out.push({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+    }
+    return out;
+  });
+  const inputs = await findInputs();
+  if (inputs.length < 2) { await shot('no-fields'); return false; }
+  await page.mouse.click(inputs[0].x, inputs[0].y);
+  await sleep(300);
+  await page.keyboard.type(email, { delay: 15 });
+  await sleep(300);
+  await page.mouse.click(inputs[1].x, inputs[1].y);
+  await sleep(300);
+  await page.keyboard.type(password, { delay: 15 });
+  await sleep(300);
+  await page.keyboard.press('Enter');
+  for (let i = 0; i < 40; i++) {
+    await sleep(500);
+    const t = await label();
+    if (t.includes('دوّر على محا') || t.includes('محادثة جديدة') || t.includes('إضافة حالة')) return true;
+  }
+  await shot('after-login');
+  return false;
 }
 
 const browser = await puppeteer.launch({
