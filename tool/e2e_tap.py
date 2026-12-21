@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """مساعد صغير لسكربت المحاكي: بيدوّر على عنصر بالاسم في شجرة الـUI ويدوس عليه.
 
-بيشتغل مع `uiautomator dump`، وبيطبع إحداثيات المركز عشان السكربت يدوس
-بـ`adb shell input tap`. بيرجع كود 1 لو العنصر مش موجود (السكربت بيتعامل
-مع ده كـ«لسه مظهرش»).
+بيشتغل مع `uiautomator dump`. التطبيق Flutter، وشجرة الـUI عند أندرويد
+مش بتعرض نصوص Flutter إلا لو الـsemantics متفعّلة، فبعد ما البحث النصي
+يفشل بنجرّب إحداثيات معروفة من سكرين شوت (--fallback x,y).
+
+الاستخدام:
+    e2e_tap.py "نص" ["نص تاني"] [--fallback 70,600] [--wait 30]
 """
 import re
 import subprocess
@@ -37,20 +40,46 @@ def find(xml: str, texts):
     return None
 
 
+def tap(x: int, y: int) -> None:
+    subprocess.run(["adb", "shell", "input", "tap", str(x), str(y)], check=False)
+
+
 def main() -> int:
-    texts = sys.argv[1:]
-    if not texts:
-        print("usage: e2e_tap.py <text> [more text...]")
+    args = sys.argv[1:]
+    fallback = None
+    wait = 30
+    texts = []
+    i = 0
+    while i < len(args):
+        if args[i] == "--fallback":
+            fallback = args[i + 1]
+            i += 2
+        elif args[i] == "--wait":
+            wait = int(args[i + 1])
+            i += 2
+        else:
+            texts.append(args[i])
+            i += 1
+    if not texts and not fallback:
+        print("usage: e2e_tap.py <text> [more text...] [--fallback x,y] [--wait s]")
         return 2
-    deadline = time.time() + 120
-    while time.time() < deadline:
+
+    deadline = time.time() + wait
+    while texts and time.time() < deadline:
         hit = find(dump(), texts)
         if hit:
             x, y, label = hit
             print(f"tap {x} {y} ({label})")
-            subprocess.run(["adb", "shell", "input", "tap", str(x), str(y)], check=False)
+            tap(x, y)
             return 0
         time.sleep(2)
+
+    if fallback:
+        x, y = (int(v) for v in fallback.split(","))
+        print(f"fallback tap {x} {y} (no text match: {', '.join(texts)})")
+        tap(x, y)
+        return 0
+
     print("not found: " + ", ".join(texts))
     return 1
 
