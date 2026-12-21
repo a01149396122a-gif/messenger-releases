@@ -1,0 +1,94 @@
+name: r8-compare
+
+# مقارنة البدء البارد والبطارية: نسخة R8 مقابل نسخة من غير تصغير،
+# على نفس المحاكي. مش بيوزّع أي حاجة.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'r8/compare-trigger.txt'
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Checkout trigger
+        uses: actions/checkout@v4
+        with:
+          path: meta
+      - name: Resolve ref
+        id: ref
+        run: |
+          REF="$(head -1 meta/r8/ref.txt | tr -d '[:space:]')"
+          if [ -z "$REF" ]; then REF=main; fi
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "measuring $REF"
+      - name: Checkout source (private repo)
+        uses: actions/checkout@v4
+        with:
+          repository: a01149396122a-gif/messenger
+          ref: ${{ steps.ref.outputs.ref }}
+          token: ${{ secrets.MESSENGER_REPO_TOKEN }}
+          path: src
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+      - name: Ensure Android SDK 37
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ ! -d "$SDK/platforms/android-37" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37" >/dev/null 2>&1 || true
+          fi
+      - name: Build x86_64 with R8
+        working-directory: src
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter build apk --release --target-platform android-x64
+          cp build/app/outputs/flutter-apk/app-release.apk ../app-r8.apk
+          ls -l ../app-r8.apk
+      - name: Build x86_64 without R8
+        working-directory: src
+        env:
+          ORG_GRADLE_PROJECT_noR8: "true"
+        run: |
+          set -euo pipefail
+          flutter build apk --release --target-platform android-x64
+          cp build/app/outputs/flutter-apk/app-release.apk ../app-nor8.apk
+          ls -l ../app-nor8.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 666 /dev/kvm || true
+          ls -l /dev/kvm || true
+      - name: Run comparison on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -x
+            adb wait-for-device
+            (cd src && python3 tools/e2e/r8_compare.py ../app-r8.apk ../app-nor8.apk)
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r8-compare
+          if-no-files-found: warn
+          path: |
+            src/r8-compare/*.txt
+            src/r8-compare/*.png
