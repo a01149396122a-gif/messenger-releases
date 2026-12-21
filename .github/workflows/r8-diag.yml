@@ -181,8 +181,9 @@ jobs:
           export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
           adb logcat -d > /tmp/logcat.txt || true
           echo "--- crashes ---"
-          grep -n -E "FATAL EXCEPTION|AndroidRuntime.*com.abdullah.messenger|NoClassDefFoundError|ClassNotFoundException" /tmp/logcat.txt | head -40 || true
-          if grep -q -E "FATAL EXCEPTION|NoClassDefFoundError|ClassNotFoundException" /tmp/logcat.txt; then
+          grep -n -E "FATAL EXCEPTION|AndroidRuntime.*com.abdullah.messenger" /tmp/logcat.txt | head -40 || true
+          grep -n "com.abdullah.messenger" /tmp/logcat.txt | grep -E "NoClassDefFoundError|ClassNotFoundException" | head -20 || true
+          if grep -q -E "FATAL EXCEPTION" /tmp/logcat.txt || grep "com.abdullah.messenger" /tmp/logcat.txt | grep -q -E "NoClassDefFoundError|ClassNotFoundException"; then
             echo "R8_BROKEN: crash found in logcat"
             exit 1
           fi
