@@ -2,6 +2,11 @@ name: build-apk
 
 # بناء APK من المستودع الخاص (الكود) على ريبو عام، لأن دقايق Actions
 # على المستودع الخاص خلصت. الـtoken جاي من secret مش مكتوب هنا.
+#
+# التوقيع: المفتاح (upload-keystore.jks) وكلمة سرّه موجودين في تاريخ
+# المستودع الخاص عند ref معيّن (الفرع اللي شالهم بعد كده). البناء هنا
+# بيجيبهم من هناك بالتوكن نفسه، مش من ريبو عام ومش من secret جديد،
+# ويمسحهم في آخر الـjob. مفيش خطوة بتطبع أي محتوى منهم.
 on:
   workflow_dispatch:
     inputs:
@@ -9,6 +14,10 @@ on:
         description: 'branch/tag in the private repo'
         required: true
         default: 'main'
+      keystore_ref:
+        description: 'ref in the private repo that still has the upload keystore'
+        required: true
+        default: '9fe4cf2'
 
 permissions:
   contents: read
@@ -41,10 +50,31 @@ jobs:
           VERSION="$(sed -n 's/^version: //p' pubspec.yaml)"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
+      - name: Restore upload keystore from private repo history
+        env:
+          GH_TOKEN: ${{ secrets.MESSENGER_REPO_TOKEN }}
+          KEYSTORE_REF: ${{ inputs.keystore_ref }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/keys"
+          for f in android/app/upload-keystore.jks android/key.properties; do
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github.raw" \
+              "https://api.github.com/repos/a01149396122a-gif/messenger/contents/$f?ref=$KEYSTORE_REF" \
+              -o "$RUNNER_TEMP/keys/$(basename "$f")"
+          done
+          test -s "$RUNNER_TEMP/keys/upload-keystore.jks"
+          test -s "$RUNNER_TEMP/keys/key.properties"
+          cp "$RUNNER_TEMP/keys/upload-keystore.jks" android/app/upload-keystore.jks
+          cp "$RUNNER_TEMP/keys/key.properties" android/key.properties
+          chmod 600 android/key.properties android/app/upload-keystore.jks
+          echo "keystore restored (contents not printed)"
+
       - run: flutter pub get
 
-      - name: Build release APK (arm64, push diagnostics on)
-        run: flutter build apk --release --target-platform android-arm64 --dart-define=PUSH_DIAGNOSTICS=true
+      - name: Build release APK (arm + arm64)
+        run: flutter build apk --release --target-platform android-arm,android-arm64 --dart-define=PUSH_DIAGNOSTICS=true
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -52,3 +82,9 @@ jobs:
           name: messenger-apk-${{ steps.v.outputs.version }}
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 7
+
+      - name: Remove keystore
+        if: always()
+        run: |
+          rm -f android/app/upload-keystore.jks android/key.properties
+          rm -rf "$RUNNER_TEMP/keys"
