@@ -1,0 +1,71 @@
+name: r8-emu
+
+# يشغّل نسخة R8 على محاكي حقيقي عبر android-emulator-runner (مسار مستقر)،
+# والـAPK بيتجاب من artifact تشغيلة سابقة — مفيش نشر ولا release.
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_id:
+        description: artifact id فيه app-release.apk (x86_64)
+        required: true
+      ref:
+        description: ref في المستودع الخاص فيه tools/e2e/r8_smoke.py
+        required: true
+
+jobs:
+  emu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout private repo (smoke script)
+        uses: actions/checkout@v4
+        with:
+          repository: a01149396122a-gif/messenger
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.MESSENGER_REPO_TOKEN }}
+          path: src
+
+      - name: Enable KVM
+        run: |
+          echo KERNEL=="kvm", GROUP=="kvm", MODE=="0666", OPTIONS+="static_node=kvm" | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Fetch APK from artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "/repos/${{ github.repository }}/actions/artifacts/${{ inputs.artifact_id }}/zip" > apk.zip
+          unzip -o -q apk.zip
+          find . -name app-release.apk -exec cp {} app.apk \;
+          ls -l app.apk
+
+      - name: Run smoke on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -x
+            adb wait-for-device
+            adb install -r app.apk
+            cd src
+            python3 tools/e2e/r8_smoke.py
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r8-emu
+          if-no-files-found: warn
+          path: |
+            src/r8-smoke/*.png
+            src/r8-smoke/*.txt
