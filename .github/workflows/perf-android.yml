@@ -47,7 +47,7 @@ jobs:
         with:
           repository: a01149396122a-gif/messenger
           ref: ${{ steps.ref.outputs.ref }}
-          token: ${{ secrets.PERF_SRC_TOKEN }}
+          token: ${{ secrets.MESSENGER_REPO_TOKEN }}
           path: src
 
       - name: Show source version
@@ -254,7 +254,7 @@ jobs:
         with:
           repository: a01149396122a-gif/messenger
           ref: ${{ steps.ref.outputs.ref }}
-          token: ${{ secrets.PERF_SRC_TOKEN }}
+          token: ${{ secrets.MESSENGER_REPO_TOKEN }}
           path: src
 
       - name: Set up Flutter
