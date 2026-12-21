@@ -67,6 +67,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             set -x
+            adb wait-for-device
+            adb install -r app.apk
             (cd src && python3 tools/e2e/r8_push.py)
 
       - name: Upload results
