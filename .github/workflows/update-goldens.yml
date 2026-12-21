@@ -56,7 +56,11 @@ jobs:
             test/media_send_shots_test.dart \
             test/call_diagnostics_shot_test.dart \
             test/help_screen_test.dart \
-            test/call_ui_shots_test.dart
+            test/call_ui_shots_test.dart \
+            test/call_buttons_shots_test.dart \
+            test/sign_in_field_shots_test.dart \
+            test/motion_perf_test.dart \
+            test/group_info_shots_test.dart
 
       - name: Upload goldens
         if: always()
