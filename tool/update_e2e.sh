@@ -44,13 +44,14 @@ adb exec-out screencap -p > 03-verified-blocked.png
 echo "== android blocked the install; the app shows the one clear instruction"
 echo "== (this is the user turning on installs from this app in settings)"
 adb shell appops set com.abdullah.messenger REQUEST_INSTALL_PACKAGES allow
-python3 tool/e2e_tap.py "سمحت؟ كمّل التثبيت" --fallback 250,560 --wait 20
+adb shell appops get com.abdullah.messenger REQUEST_INSTALL_PACKAGES
+python3 tool/e2e_tap.py "سمحت؟ كمّل التثبيت" --fallback 85,275 --wait 20
 wait_for_log UPDATE_INSTALL_STARTED 30 || true
 sleep 5
 adb exec-out screencap -p > 04-installer.png
 
 echo "== confirm in the system installer"
-python3 tool/e2e_tap.py "Update" "تحديث" "تثبيت" --wait 40 || adb shell input keyevent 66
+python3 tool/e2e_tap.py "Update" "تحديث" "تثبيت" --wait 25 --fallback 250,555 || adb shell input keyevent 66
 sleep 30
 adb exec-out screencap -p > 05-after.png
 
