@@ -131,6 +131,10 @@ jobs:
 
       - name: Run inline reply scenario
         env:
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          E2E_PEER_EMAIL: ${{ secrets.E2E_PEER_EMAIL }}
+          E2E_PEER_PASSWORD: ${{ secrets.E2E_PEER_PASSWORD }}
           E2E_INVITE: E2EANDROID
         run: |
           export PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools:$PATH"
