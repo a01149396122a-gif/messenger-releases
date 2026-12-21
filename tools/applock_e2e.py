@@ -466,6 +466,8 @@ if _sf and os.path.exists(_sf):
         _SECRETS = {}
 if _SECRETS.get("E2E_PASSWORD"):
     PASSWORD = _SECRETS["E2E_PASSWORD"]
+if _SECRETS.get("E2E_EMAIL"):
+    EMAIL = _SECRETS["E2E_EMAIL"]
 
 if __name__ == "__main__":
     try:

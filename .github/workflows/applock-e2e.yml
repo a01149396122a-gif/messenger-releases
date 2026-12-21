@@ -83,13 +83,15 @@ jobs:
       - name: Write secrets file
         env:
           SEC_E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          SEC_E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
         run: |
           python3 - <<'PYEOF'
           import json, os
           cfg = {}
-          v = os.environ.get("SEC_E2E_PASSWORD", "")
-          if v:
-              cfg["E2E_PASSWORD"] = v
+          for k in ("E2E_PASSWORD", "E2E_EMAIL"):
+              v = os.environ.get("SEC_" + k, "")
+              if v:
+                  cfg[k] = v
           with open("/tmp/e2e-secrets.json", "w") as f:
               json.dump(cfg, f)
           os.chmod("/tmp/e2e-secrets.json", 0o600)
