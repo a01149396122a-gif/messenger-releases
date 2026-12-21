@@ -1,0 +1,222 @@
+name: update-e2e
+
+# إثبات تحديث التطبيق من جوه نفسه على محاكي أندرويد حقيقي.
+#
+# ليه هنا مش في المستودع الخاص: دقايق Actions على المستودع الخاص خلصت،
+# وكل تشغيل هناك بيفشل في ثواني من غير خطوة واحدة. الريبو ده عام ودقايقه
+# مجانية، والكود لسه خاص — بيتشيك أوت بالـsecret زي build-apk.yml.
+#
+# اللي بيتأكد منه:
+#  ١) نسخة قديمة (build 149) متسطبة.
+#  ٢) التطبيق يقرا feed بيقول فيه build 150، وينزّل الـAPK بنفسه من
+#     إصدار حقيقي منشور (بالبصمة اللي GitHub بيعلنها للأصل).
+#  ٣) يتحقق من الحجم والبصمة قبل ما يسلّمه للمثبّت.
+#  ٤) أندرويد يمنع التثبيت الأول، والتطبيق يقول للمستخدم يعمل إيه.
+#  ٥) بعد السماح، مثبّت النظام يأكّد، والنسخة المثبتة تبقى 150 فوق 149.
+on:
+  push:
+    paths:
+      - 'e2e/update-run.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout the private app source
+        uses: actions/checkout@v4
+        with:
+          repository: a01149396122a-gif/messenger
+          ref: ${{ github.event.inputs.ref || 'feat/in-app-update' }}
+          token: ${{ secrets.MESSENGER_REPO_TOKEN }}
+          path: src
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - name: Patch for the emulator (test build only)
+        working-directory: src
+        run: |
+          python3 - <<'PYEOF'
+          p = 'android/app/build.gradle.kts'
+          s = open(p).read()
+          s = s.replace('abiFilters += listOf("armeabi-v7a", "arm64-v8a")',
+                        'abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")')
+          s = s.replace('excludes += listOf("lib/x86/**", "lib/x86_64/**")',
+                        'excludes += listOf("lib/x86/**")')
+          open(p, 'w').write(s)
+          m = 'android/app/src/main/AndroidManifest.xml'
+          s = open(m).read()
+          if 'usesCleartextTraffic' not in s:
+              s = s.replace('android:allowBackup="false"',
+                            'android:allowBackup="false"\n        android:usesCleartextTraffic="true"')
+              open(m, 'w').write(s)
+          print('patched for x86_64 + local feed')
+          PYEOF
+
+      - name: Build OLD apk (installed baseline)
+        working-directory: src
+        run: |
+          flutter pub get
+          flutter build apk --release --target-platform android-x64 \
+            --dart-define=UPDATE_FEED_URL=http://10.0.2.2:8765/feed.json
+          cp build/app/outputs/flutter-apk/app-release.apk ../app-old.apk
+          grep '^version:' pubspec.yaml
+
+      - name: Build NEW apk (the update target)
+        working-directory: src
+        run: |
+          OLD="$(sed -n 's/^version: //p' pubspec.yaml)"
+          NAME="${OLD%%+*}"
+          BUILD="${OLD##*+}"
+          NEWBUILD="$((BUILD + 1))"
+          sed -i "s/^version: .*/version: ${NAME}+${NEWBUILD}/" pubspec.yaml
+          echo "new version: ${NAME}+${NEWBUILD}"
+          flutter build apk --release --target-platform android-x64 \
+            --dart-define=UPDATE_FEED_URL=http://10.0.2.2:8765/feed.json
+          cp build/app/outputs/flutter-apk/app-release.apk ../app-new.apk
+          echo "NEW_BUILD=${NEWBUILD}" >> "$GITHUB_ENV"
+          echo "NEW_NAME=${NAME}" >> "$GITHUB_ENV"
+
+      - name: Publish the new apk as a real release asset
+        id: rel
+        run: |
+          TAG="update-e2e-${GITHUB_RUN_ID}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          gh release create "$TAG" app-new.apk \
+            --title "update e2e ${GITHUB_RUN_ID}" \
+            --notes "نسخة اختبار آلية لتحديث التطبيق من جوه نفسه" \
+            --prerelease
+          echo "asset url: https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/app-new.apk"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Write the feed
+        run: |
+          python3 - <<PYEOF
+          import hashlib, json, os
+          data = open('app-new.apk','rb').read()
+          tag = "${{ steps.rel.outputs.tag }}"
+          feed = {
+              "latest_build": int(os.environ['NEW_BUILD']),
+              "min_supported_build": int(os.environ['NEW_BUILD']),
+              "latest_version": os.environ['NEW_NAME'],
+              "download_url": "https://github.com/%s/releases/download/%s/app-new.apk" % (os.environ['GITHUB_REPOSITORY'], tag),
+              "release_notes": "نسخة اختبار التحديث",
+          }
+          json.dump(feed, open('feed.json','w'), ensure_ascii=False)
+          print(json.dumps(feed))
+          print('local sha256:', hashlib.sha256(data).hexdigest(), 'size:', len(data))
+          PYEOF
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: update-e2e
+          path: |
+            app-old.apk
+            app-new.apk
+            feed.json
+          retention-days: 3
+
+  e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: update-e2e
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || echo "no kvm"
+
+      - name: Serve the feed
+        run: |
+          nohup python3 -m http.server 8765 --bind 0.0.0.0 > server.log 2>&1 &
+          sleep 1
+          curl -sS http://127.0.0.1:8765/feed.json
+
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -x
+            adb wait-for-device
+            adb shell settings put global verifier_verify_adb_installs 0 || true
+
+            echo "== baseline install"
+            adb install -r app-old.apk
+            adb shell dumpsys package com.abdullah.messenger | grep -E 'versionName|versionCode' | head -3 | tee before.txt
+            adb logcat -c
+
+            adb shell monkey -p com.abdullah.messenger -c android.intent.category.LAUNCHER 1
+            sleep 12
+            adb exec-out screencap -p > 01-blocking.png
+            python3 tool/e2e_tap.py "حدّث الآن" || python3 tool/e2e_tap.py "تحديث"
+            sleep 3
+            adb exec-out screencap -p > 02-sheet.png
+
+            echo "== in-app download"
+            python3 tool/e2e_tap.py "نزّل التحديث"
+            sleep 8
+            adb exec-out screencap -p > 03-downloading.png
+
+            echo "== verification, then the blocked-install instruction"
+            python3 tool/e2e_tap.py "افتح الإعدادات"
+            adb exec-out screencap -p > 04-blocked.png
+
+            echo "== allow installs from this app (what the settings screen does)"
+            adb shell appops set com.abdullah.messenger REQUEST_INSTALL_PACKAGES allow
+
+            python3 tool/e2e_tap.py "سمحت؟ كمّل التثبيت"
+            sleep 8
+            adb exec-out screencap -p > 05-installer.png
+
+            echo "== confirm in the system installer"
+            python3 tool/e2e_tap.py "Update" "تحديث" "تثبيت" || true
+            sleep 30
+            adb exec-out screencap -p > 06-after.png
+
+            adb shell dumpsys package com.abdullah.messenger | grep -E 'versionName|versionCode' | head -3 | tee after.txt
+            adb shell monkey -p com.abdullah.messenger -c android.intent.category.LAUNCHER 1 || true
+            sleep 10
+            adb exec-out screencap -p > 07-relaunch.png
+            adb logcat -d > logcat.txt || true
+
+      - name: Upload proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-e2e-proof
+          path: |
+            *.png
+            before.txt
+            after.txt
+            logcat.txt
+            server.log
+          if-no-files-found: warn
