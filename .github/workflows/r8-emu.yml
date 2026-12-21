@@ -22,12 +22,11 @@ jobs:
       - name: Resolve config
         id: cfg
         run: |
-          REF="$(head -1 meta/r8/ref.txt | tr -d '[:space:]')"
-          ART="$(head -1 meta/r8/artifact.txt | tr -d '[:space:]')"
+          REF=$(head -1 meta/r8/ref.txt | tr -d '[:space:]')
+          ART=$(head -1 meta/r8/artifact.txt | tr -d '[:space:]')
           echo "ref=$REF" >> "$GITHUB_OUTPUT"
-          echo "artifact=\" >> "$GITHUB_OUTPUT"
-          echo "building  from artifact \"
-
+          echo "artifact=$ART" >> "$GITHUB_OUTPUT"
+          echo "measuring $REF with artifact $ART"
       - name: Checkout private repo (smoke script)
         uses: actions/checkout@v4
         with:
