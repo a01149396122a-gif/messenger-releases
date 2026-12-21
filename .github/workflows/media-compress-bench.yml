@@ -114,21 +114,21 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel on -memory 2048
           script: |
             set -x
-            PKG=com.abdullah.messenger
             adb wait-for-device
             adb install -r build/app/outputs/flutter-apk/app-release.apk
-            adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 || true
+            adb shell monkey -p com.abdullah.messenger -c android.intent.category.LAUNCHER 1 || true
             sleep 15
-            adb shell am force-stop $PKG
-            DIR=/sdcard/Android/data/$PKG/files/bench
-            adb shell mkdir -p "$DIR" || true
-            for f in samples/*; do adb push "$f" "$DIR/"; done
-            adb shell ls -l "$DIR" || true
+            adb shell am force-stop com.abdullah.messenger || true
+            adb shell mkdir -p /sdcard/Android/data/com.abdullah.messenger/files/bench || true
+            for f in samples/*; do adb push "$f" /sdcard/Android/data/com.abdullah.messenger/files/bench/; done
+            adb shell ls -l /sdcard/Android/data/com.abdullah.messenger/files/bench || true
             adb logcat -c || true
-            adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 || true
+            adb shell monkey -p com.abdullah.messenger -c android.intent.category.LAUNCHER 1 || true
             sleep 180
+            adb shell pidof com.abdullah.messenger || echo "APP NOT RUNNING"
             adb logcat -d | grep MEDIA_BENCH | tee bench-output.txt || true
-            echo "--- count ---"
+            echo "--- flutter log tail ---"
+            adb logcat -d | grep -i "flutter" | tail -40 || true
             wc -l bench-output.txt || true
 
       - name: Upload results
