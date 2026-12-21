@@ -73,14 +73,15 @@ jobs:
 
       - run: flutter pub get
 
-      - name: Build release APK (arm + arm64)
-        run: flutter build apk --release --target-platform android-arm,android-arm64 --dart-define=PUSH_DIAGNOSTICS=true
+      # نسختين منفصلتين بدل APK واحد كبير: التليفون بياخد اللي يخصّه بس.
+      - name: Build release APKs (arm + arm64, split per ABI)
+        run: flutter build apk --release --target-platform android-arm,android-arm64 --split-per-abi
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: messenger-apk-${{ steps.v.outputs.version }}
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/*-release.apk
           retention-days: 7
 
       - name: Remove keystore
