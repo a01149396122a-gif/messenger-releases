@@ -1,0 +1,39 @@
+name: test
+
+# التحليل والاختبارات على ريبو عام لأن دقايق Actions على الخاص خلصت.
+# بوابات حقيقية: أي فشل هنا معناه إن النسخة ما تتبنيش.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'branch/tag in the private repo'
+        required: true
+        default: 'integration/next'
+
+permissions:
+  contents: read
+
+jobs:
+  analyze-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: a01149396122a-gif/messenger
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.MESSENGER_REPO_TOKEN }}
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: test
+        run: flutter test --reporter compact
