@@ -61,8 +61,9 @@ adb shell input keyevent 3
 sleep 6
 adb exec-out screencap -p > p4-home.png || true
 adb shell dumpsys activity activities | grep -i mResumedActivity || true
-# دالة push بتسيب أي مستخدم آخر ظهوره أقل من ٣٠ ثانية — نستنى النبضة تهدى
-sleep 30
+# دالة push بتسيب أي مستخدم آخر ظهوره أقل من ٣٠ ثانية (النبضة كل ٢٠ ثانية،
+# فآخر نبضة بتكون عند لحظة التصغير). ٦٠ ثانية بتخلي الفارق ٦٠+ ثانية بأمان.
+sleep 60
 adb shell dumpsys notification --noredact > notif-before.txt || true
 adb logcat -c || true
 echo "READY_BACKGROUNDED"
