@@ -139,6 +139,22 @@ def wait_for(needle, timeout=25, tag="wait"):
     return False
 
 
+def tap_exact(needle, timeout=15, label=""):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        ns = nodes(ui("tapx"))
+        for n in ns:
+            if n["t"] == needle or n["d"] == needle:
+                shell(f"input tap {n['x']} {n['y']}")
+                log(f'TAPX "{needle}" @ {n["x"]},{n["y"]}')
+                time.sleep(1.0)
+                return True
+        time.sleep(1.0)
+    log(f'FAIL TAPX "{needle}": {summary(nodes(ui("tapxfail")))}')
+    screencap("tapxfail-" + (label or re.sub(r"\W+", "_", needle)[:20]))
+    return False
+
+
 def tap(needle, timeout=25, label=""):
     t0 = time.time()
     while time.time() - t0 < timeout:
@@ -261,8 +277,15 @@ def at_chat_list():
     return find(ns, "بروفايلك") is not None or find(ns, "محادثة جديدة") is not None
 
 
+def on_lock_screen():
+    return find(nodes(ui("lk")), "رسايل مقفول") is not None
+
+
 def open_settings():
     # المسار الحقيقي في التطبيق: قائمة المحادثات → «بروفايلك» → أيقونة الإعدادات.
+    if on_lock_screen():
+        log("WARN على شاشة القفل — مش هنفتح الإعدادات")
+        return False
     if not at_chat_list():
         for _ in range(3):
             back()
@@ -344,7 +367,7 @@ def set_grace_immediate():
 
 def type_pin(digits):
     for d in digits:
-        if not tap(d, timeout=8, label="digit-" + d):
+        if not tap_exact(d, timeout=8, label="digit-" + d):
             return False
     return True
 
@@ -386,7 +409,7 @@ def main():
 
     # ===== ٣) رقم غلط =====
     type_pin(["1", "1", "1", "1"])
-    tap("دخول", timeout=8, label="submit-wrong")
+    tap_exact("دخول", timeout=8, label="submit-wrong")
     time.sleep(1.5)
     screencap("wrong-pin")
     if wait_for("الرقم غلط", timeout=12, tag="wrong-pin-text"):
@@ -400,7 +423,7 @@ def main():
 
     # ===== ٤) الرقم الصح =====
     type_pin([PIN[0], PIN[1], PIN[2], PIN[3]])
-    tap("دخول", timeout=8, label="submit-right")
+    tap_exact("دخول", timeout=8, label="submit-right")
     time.sleep(3)
     screencap("unlocked")
     if wait_for("بروفايلك", timeout=25, tag="unlocked-list"):
@@ -448,7 +471,7 @@ def main():
     tap("رجوع", timeout=8, label="back-to-pin")
     time.sleep(1)
     type_pin([PIN[0], PIN[1], PIN[2], PIN[3]])
-    tap("دخول", timeout=8, label="unlock-for-recents")
+    tap_exact("دخول", timeout=8, label="unlock-for-recents")
     time.sleep(4)
     shell("input keyevent 3")
     time.sleep(2)
