@@ -74,14 +74,25 @@ jobs:
       - run: flutter pub get
 
       # نسختين منفصلتين بدل APK واحد كبير: التليفون بياخد اللي يخصّه بس.
-      - name: Build release APKs (arm + arm64, split per ABI)
-        run: flutter build apk --release --target-platform android-arm,android-arm64 --split-per-abi
+      # مش بنستخدم --split-per-abi لأن android/build.gradle.kts بيحط
+      # ndk abiFilters، وGradle بيرفض الاتنين مع بعض. بناءين منفصلين
+      # بنفس الناتج: واحد arm64 وواحد arm.
+      - name: Build release APKs (arm64 then arm)
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.v.outputs.version }}"
+          OUT=build/app/outputs/flutter-apk
+          flutter build apk --release --target-platform android-arm64
+          cp "$OUT/app-release.apk" "$OUT/messenger-${VERSION}-arm64-v8a.apk"
+          flutter build apk --release --target-platform android-arm
+          cp "$OUT/app-release.apk" "$OUT/messenger-${VERSION}-armeabi-v7a.apk"
+          ls -l "$OUT"/*.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: messenger-apk-${{ steps.v.outputs.version }}
-          path: build/app/outputs/flutter-apk/*-release.apk
+          path: build/app/outputs/flutter-apk/messenger-*.apk
           retention-days: 7
 
       - name: Remove keystore
