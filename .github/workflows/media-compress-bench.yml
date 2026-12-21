@@ -1,0 +1,133 @@
+name: media-compress-bench
+
+# قياس ضغط الصور والفيديو بالإنكودر الحقيقي بتاع التطبيق على محاكي أندرويد.
+# بيشتغل هنا (ريبو عام) لأن دقايق Actions على الريبو الخاص خلصت. الكود
+# بيتسحب من الريبو الخاص بالتوكن اللي في الـsecret.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'branch/tag in the private repo'
+        required: true
+        default: 'feat/media-compression'
+  push:
+    paths:
+      - '.github/workflows/media-compress-bench.yml'
+      - 'bench-trigger.txt'
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: a01149396122a-gif/messenger
+          ref: ${{ github.event.inputs.ref || 'feat/media-compression' }}
+          token: ${{ secrets.MESSENGER_REPO_TOKEN }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - name: Patch ABI for emulator (CI only)
+        run: |
+          python3 - <<'PYEOF'
+          p = 'android/app/build.gradle.kts'
+          s = open(p).read()
+          if 'MESSENGER_INCLUDE_X86' in s:
+              print('already patched')
+          else:
+              s = s.replace('abiFilters += listOf("armeabi-v7a", "arm64-v8a")',
+                            'abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")')
+              s = s.replace('excludes += listOf("lib/x86/**", "lib/x86_64/**")',
+                            'excludes += listOf("lib/x86/**")')
+              open(p, 'w').write(s)
+              print('patched')
+          PYEOF
+
+      - run: flutter pub get
+
+      - name: Build bench APK (x86_64, MEDIA_BENCH=1)
+        run: |
+          flutter build apk --release --target-platform android-x64 \
+            --dart-define=MEDIA_BENCH=1
+          ls -la build/app/outputs/flutter-apk/
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          python3 -m pip install --quiet piexif
+
+      # عينات: صورة ١٢ ميجابكسل بضجيج (زي صورة كاميرا)، نسخة بـEXIF
+      # orientation 6 (لازم تطلع طولية بعد التصحيح)، صورة صغيرة (لازم
+      # تتخطى)، وفيديو 1080p.
+      - name: Generate samples
+        run: |
+          mkdir -p samples
+          ffmpeg -y -hide_banner -loglevel error -f lavfi \
+            -i "testsrc2=size=4032x3024:rate=1,noise=alls=18:allf=t" \
+            -frames:v 1 -q:v 2 samples/photo.jpg
+          ffmpeg -y -hide_banner -loglevel error -i samples/photo.jpg \
+            -vf "scale=1600:-2" -q:v 3 samples/small.jpg
+          python3 - <<'PYEOF'
+          import piexif, shutil
+          shutil.copy('samples/photo.jpg', 'samples/rotated.jpg')
+          exif = piexif.load('samples/rotated.jpg')
+          exif['0th'][piexif.ImageIFD.Orientation] = 6
+          piexif.insert(piexif.dump(exif), 'samples/rotated.jpg')
+          print('orientation tag set')
+          PYEOF
+          ffmpeg -y -hide_banner -loglevel error -loop 1 -framerate 30 \
+            -i samples/photo.jpg -t 15 \
+            -vf "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080" \
+            -c:v libx264 -preset ultrafast -b:v 8M -pix_fmt yuv420p -an \
+            samples/clip.mp4
+          ls -l samples
+
+      - name: Run bench on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 2048
+          script: |
+            set -x
+            PKG=com.abdullah.messenger
+            adb wait-for-device
+            adb install -r build/app/outputs/flutter-apk/app-release.apk
+            adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 || true
+            sleep 15
+            adb shell am force-stop $PKG
+            DIR=/sdcard/Android/data/$PKG/files/bench
+            adb shell mkdir -p "$DIR" || true
+            for f in samples/*; do adb push "$f" "$DIR/"; done
+            adb shell ls -l "$DIR" || true
+            adb logcat -c || true
+            adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 || true
+            sleep 180
+            adb logcat -d | grep MEDIA_BENCH | tee bench-output.txt || true
+            echo "--- count ---"
+            wc -l bench-output.txt || true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-output
+          path: bench-output.txt
+          retention-days: 14
+          if-no-files-found: warn
