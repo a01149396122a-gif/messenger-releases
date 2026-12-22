@@ -111,7 +111,7 @@ jobs:
           script: |
             set -x
             adb wait-for-device
-            (cd src && python3 tools/e2e/r8_compare.py ../app-r8.apk ../app-nor8.apk)
+            (cd src && COMPARE_ORDER=nor8-first python3 tools/e2e/r8_compare.py ../app-r8.apk ../app-nor8.apk)
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
