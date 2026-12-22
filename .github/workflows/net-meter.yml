@@ -1,0 +1,72 @@
+name: net-meter
+
+# قياس استهلاك الشبكة الحقيقي: ٢٠ رسالة، ١٥ دقيقة في المقدمة، ١٥ في الخلفية.
+# الـAPK من artifact جاهز (r8/net-apk.txt) — مفيش بناء ولا نشر.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'r8/net-trigger.txt'
+
+jobs:
+  meter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout trigger
+        uses: actions/checkout@v4
+        with:
+          path: meta
+      - name: Resolve config
+        id: cfg
+        run: |
+          REF="$(head -1 meta/r8/ref.txt | tr -d '[:space:]')"
+          APKS="$(head -1 meta/r8/net-apk.txt | tr -d '[:space:]')"
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "apks=$APKS" >> "$GITHUB_OUTPUT"
+          echo "ref=$REF apks=$APKS"
+      - name: Checkout source (private repo)
+        uses: actions/checkout@v4
+        with:
+          repository: a01149396122a-gif/messenger
+          ref: ${{ steps.cfg.outputs.ref }}
+          token: ${{ secrets.MESSENGER_REPO_TOKEN }}
+          path: src
+      - name: Download APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "/repos/${{ github.repository }}/actions/artifacts/${{ steps.cfg.outputs.apks }}/zip" > apks.zip
+          unzip -o -q apks.zip
+          ls -l app-r8.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 666 /dev/kvm || true
+      - name: Run network measurement
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          NET_IDLE_SECONDS: "900"
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -x
+            adb wait-for-device
+            (cd src && python3 tools/e2e/net_meter.py ../app-r8.apk)
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: net-meter
+          if-no-files-found: warn
+          path: |
+            src/net-meter/*.txt
+            src/net-meter/*.png
