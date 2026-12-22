@@ -33,34 +33,18 @@ jobs:
 
       - run: flutter pub get
 
-      - name: Fonts
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/fonts
-          curl -fsSL -o /tmp/fonts/NotoSansArabic.ttf \
-            "https://github.com/google/fonts/raw/main/ofl/notosansarabic/NotoSansArabic%5Bwdth%2Cwght%5D.ttf"
-          ls -l /tmp/fonts
-
-      # التوليد مش بوابة: مهمته يطلّع اللقطات المحدّثة. لو تستين فشلوا
-      # (شغل تاني، مش لقطات) الملفات اللي عدّت بتتحدّث برضه وبتترفع.
+      # نفس السويت الكامل اللي بوابة test بتشغّله، بنفس الأمر وبنفس الظروف
+      # (مفيش خطوط زيادة بتتنزّل هنا). قبل كده كان بيشغّل ١٣ ملف بس،
+      # فالبيسلاين كانت بتتولد في بيئة مختلفة عن اللي بتتقارن فيها، وكانت
+      # لقطات الحركة بتفضل تفشل بفرق ٠٫٠٣٪ مهما أعدنا التوليد.
+      #
+      # التوليد مش بوابة: مهمته يطلّع اللقطات المحدّثة. لو تست مش لقطات
+      # فشل، الملفات اللي عدّت بتتحدّث برضه وبتترفع.
       - name: Update goldens
         continue-on-error: true
         run: |
           set -euo pipefail
-          flutter test --update-goldens \
-            test/audit_shots_test.dart \
-            test/settings_shots_test.dart \
-            test/design_pass_shots_test.dart \
-            test/motion_real_shots_test.dart \
-            test/status_viewer_shots_test.dart \
-            test/media_send_shots_test.dart \
-            test/call_diagnostics_shot_test.dart \
-            test/help_screen_test.dart \
-            test/call_ui_shots_test.dart \
-            test/call_buttons_shots_test.dart \
-            test/sign_in_field_shots_test.dart \
-            test/motion_perf_test.dart \
-            test/group_info_shots_test.dart
+          flutter test --update-goldens --reporter compact
 
       - name: Upload goldens
         if: always()
