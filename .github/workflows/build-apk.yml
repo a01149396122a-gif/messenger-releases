@@ -85,16 +85,25 @@ jobs:
           ORG_GRADLE_PROJECT_abiFilter=arm64-v8a \
             flutter build apk --release --target-platform android-arm64
           cp "$OUT/app-release.apk" "$OUT/messenger-${VERSION}-arm64-v8a.apk"
+          # mapping.txt بتاعة R8: من غيرها تقارير Crashlytics بتطلع أسماء
+          # كلاسات مقصوصة ومش هتنفع. بنحفظ نسخة لكل ABI قبل ما البناء
+          # التاني يكتب فوقها.
+          cp android/app/build/outputs/mapping/release/mapping.txt \
+            "$OUT/mapping-arm64-v8a.txt"
           ORG_GRADLE_PROJECT_abiFilter=armeabi-v7a \
             flutter build apk --release --target-platform android-arm
           cp "$OUT/app-release.apk" "$OUT/messenger-${VERSION}-armeabi-v7a.apk"
-          ls -l "$OUT"/*.apk
+          cp android/app/build/outputs/mapping/release/mapping.txt \
+            "$OUT/mapping-armeabi-v7a.txt"
+          ls -l "$OUT"/*.apk "$OUT"/mapping-*.txt
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: messenger-apk-${{ steps.v.outputs.version }}
-          path: build/app/outputs/flutter-apk/messenger-*.apk
+          path: |
+            build/app/outputs/flutter-apk/messenger-*.apk
+            build/app/outputs/flutter-apk/mapping-*.txt
           retention-days: 7
 
       - name: Remove keystore
