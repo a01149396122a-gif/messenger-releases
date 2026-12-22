@@ -2,6 +2,7 @@ name: r8-compare
 
 # مقارنة البدء البارد والبطارية: نسخة R8 مقابل نسخة من غير تصغير،
 # على نفس المحاكي. مش بيوزّع أي حاجة.
+# لو r8/compare-apk.txt فيه رقم artifact للـAPK، بيستخدمه وبيتخطى البناء.
 on:
   workflow_dispatch:
   push:
@@ -17,37 +18,46 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: meta
-      - name: Resolve ref
-        id: ref
+      - name: Resolve config
+        id: cfg
         run: |
           REF="$(head -1 meta/r8/ref.txt | tr -d '[:space:]')"
           if [ -z "$REF" ]; then REF=main; fi
+          APKS=""
+          if [ -f meta/r8/compare-apk.txt ]; then
+            APKS="$(head -1 meta/r8/compare-apk.txt | tr -d '[:space:]')"
+          fi
           echo "ref=$REF" >> "$GITHUB_OUTPUT"
-          echo "measuring $REF"
+          echo "apks=$APKS" >> "$GITHUB_OUTPUT"
+          echo "measuring $REF apks=${APKS:-build}"
       - name: Checkout source (private repo)
         uses: actions/checkout@v4
         with:
           repository: a01149396122a-gif/messenger
-          ref: ${{ steps.ref.outputs.ref }}
+          ref: ${{ steps.cfg.outputs.ref }}
           token: ${{ secrets.MESSENGER_REPO_TOKEN }}
           path: src
       - name: Set up JDK 17
+        if: steps.cfg.outputs.apks == ''
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
       - name: Set up Flutter
+        if: steps.cfg.outputs.apks == ''
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
           cache: true
       - name: Ensure Android SDK 37
+        if: steps.cfg.outputs.apks == ''
         run: |
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           if [ ! -d "$SDK/platforms/android-37" ]; then
             yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37" >/dev/null 2>&1 || true
           fi
       - name: Build x86_64 with R8
+        if: steps.cfg.outputs.apks == ''
         working-directory: src
         run: |
           set -euo pipefail
@@ -56,6 +66,7 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk ../app-r8.apk
           ls -l ../app-r8.apk
       - name: Build x86_64 without R8
+        if: steps.cfg.outputs.apks == ''
         working-directory: src
         env:
           ORG_GRADLE_PROJECT_noR8: "true"
@@ -64,6 +75,24 @@ jobs:
           flutter build apk --release --target-platform android-x64
           cp build/app/outputs/flutter-apk/app-release.apk ../app-nor8.apk
           ls -l ../app-nor8.apk
+      - name: Upload APKs
+        if: steps.cfg.outputs.apks == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: r8-apks
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            app-r8.apk
+            app-nor8.apk
+      - name: Download APKs
+        if: steps.cfg.outputs.apks != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "/repos/${{ github.repository }}/actions/artifacts/${{ steps.cfg.outputs.apks }}/zip" > apks.zip
+          unzip -o -q apks.zip
+          ls -l app-r8.apk app-nor8.apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
